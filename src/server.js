@@ -1,15 +1,11 @@
 import express from 'express'
+import authRoutes from './routes/authRoutes.js';
 
 const app = express();
 
-const port =  3000;
+const port =  5000;
 
-app.get('/',(req, res)=>{
-    res.json({
-        message: 'your server is running'
-    })
-})
-
+app.use('/user', authRoutes)
 
 app.listen(port, ()=>{
     console.log(`Server running on port ${port}`)
