@@ -1,0 +1,20 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/client"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+//User model
+//experiences
+//occassions
+//templates
+
+model User {
+  id        String      @id @default(uuid())
+  phon_number     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
