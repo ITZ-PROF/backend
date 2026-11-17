@@ -12,9 +12,27 @@ datasource db {
 }
 
 model User {
-  id        String      @id @default(uuid())
-  fullName     String
-  email     String   @unique
-  password  String
-  createdAt DateTime @default(now())
+  id                               String         @id @default(uuid())
+  fullName                         String
+  email                            String         @unique
+  password                         String
+  emailVerifiedAt                  DateTime?
+  emailVerificationTokenHash       String?        @unique
+  emailVerificationTokenExpiresAt  DateTime?
+  passwordResetTokenHash            String?        @unique
+  passwordResetTokenExpiresAt       DateTime?
+  createdAt                        DateTime       @default(now())
+  updatedAt                        DateTime       @updatedAt
+  sessions                         AuthSession[]
+}
+
+model AuthSession {
+  id        String    @id @default(uuid())
+  userId    String
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
 }
