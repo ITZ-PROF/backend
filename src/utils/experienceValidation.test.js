@@ -1,0 +1,64 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { toExperienceDraftData, validateExperienceDraft } from './experienceValidation.js';
+
+test('accepts and normalizes a valid experience draft', () => {
+    const input = {
+        creatorName: '  Alex  ',
+        recipientName: '  Sam  ',
+        occasion: 'BIRTHDAY',
+        templateKey: 'BIRTHDAY-TEMPLATE-1',
+        heartfeltMessage: '  Happy birthday!  ',
+        selectedColor: 'GREEN',
+        themeMode: 'DARK',
+        paymentProvider: 'MOMO',
+        paymentPhone: '+233 24 123 4567',
+    };
+
+    assert.equal(validateExperienceDraft(input), null);
+    assert.deepEqual(toExperienceDraftData(input), {
+        creatorName: 'Alex',
+        recipientName: 'Sam',
+        recipientRelationship: null,
+        occasion: 'birthday',
+        templateKey: 'birthday-template-1',
+        heartfeltMessage: 'Happy birthday!',
+        quoteText: null,
+        selectedColor: 'green',
+        themeMode: 'dark',
+        paymentPhone: '0241234567',
+        paymentProvider: 'momo',
+    });
+});
+
+test('rejects unsupported values, unknown fields, and oversized text', () => {
+    assert.match(validateExperienceDraft({ occasion: 'graduation' }, { partial: true }), /supported occasion/i);
+    assert.match(validateExperienceDraft({
+        templateKey: 'unknown-template',
+    }, { partial: true }), /supported templateKey/i);
+    assert.match(validateExperienceDraft({ unexpected: 'value' }, { partial: true }), /cannot be updated/i);
+    assert.match(validateExperienceDraft({ heartfeltMessage: 'x'.repeat(10001) }, { partial: true }), /10000 characters/i);
+});
+
+test('requires a valid provider and Ghana phone number for mobile money', () => {
+    const input = {
+        creatorName: 'Alex',
+        recipientName: 'Sam',
+        occasion: 'birthday',
+        templateKey: 'birthday-template-1',
+        heartfeltMessage: 'Happy birthday!',
+        paymentProvider: 'momo',
+    };
+
+    assert.match(validateExperienceDraft(input), /mobile number is required/i);
+    assert.match(validateExperienceDraft({ ...input, paymentPhone: '12345' }), /valid Ghana mobile number/i);
+    assert.equal(validateExperienceDraft({ ...input, paymentPhone: '0241234567' }), null);
+});
+
+test('supports partial updates but rejects empty patches', () => {
+    assert.equal(validateExperienceDraft({ quoteText: 'A favorite quote' }, { partial: true }), null);
+    assert.match(validateExperienceDraft({}, { partial: true }), /at least one/i);
+    assert.deepEqual(toExperienceDraftData({ quoteText: 'A favorite quote' }, { partial: true }), {
+        quoteText: 'A favorite quote',
+    });
+});
