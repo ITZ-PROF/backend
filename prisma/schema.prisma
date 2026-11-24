@@ -46,6 +46,7 @@ model Experience {
   recipientRelationship  String?
   occasion               String
   templateKey            String           @default("birthday-template-1")
+  heroImagePath          String?
   heartfeltMessage       String
   quoteText              String?
   selectedColor          String           @default("purple")
