@@ -53,12 +53,33 @@ model Experience {
   themeMode              String           @default("dark")
   paymentPhone           String?
   paymentProvider        String?
+  isPaymentSimulated     Boolean          @default(false)
+  shareToken             String?          @unique
   status                 ExperienceStatus @default(DRAFT)
   createdAt              DateTime         @default(now())
   updatedAt              DateTime         @updatedAt
   creator                User             @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  paymentTransactions    PaymentTransaction[]
 
   @@index([creatorId, createdAt])
+}
+
+model PaymentTransaction {
+  id                    String                   @id @default(uuid())
+  experienceId          String
+  reference             String                   @unique
+  amount                Int
+  currency              String
+  status                PaymentTransactionStatus @default(INITIALIZING)
+  channel               String?
+  gatewayTransactionId  String?                  @unique
+  authorizationUrl      String?
+  paidAt                DateTime?
+  createdAt             DateTime                 @default(now())
+  updatedAt             DateTime                 @updatedAt
+  experience            Experience               @relation(fields: [experienceId], references: [id], onDelete: Cascade)
+
+  @@index([experienceId, createdAt])
 }
 
 enum ExperienceStatus {
@@ -66,4 +87,11 @@ enum ExperienceStatus {
   PENDING_PAYMENT
   ACTIVE
   EXPIRED
+}
+
+enum PaymentTransactionStatus {
+  INITIALIZING
+  PENDING
+  SUCCESS
+  FAILED
 }

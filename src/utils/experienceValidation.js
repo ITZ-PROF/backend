@@ -79,14 +79,6 @@ export function validateExperienceDraft(input, { partial = false } = {}) {
         return 'Please provide a valid Ghana mobile number.';
     }
 
-    if (
-        !partial
-        && ['momo', 'telecel'].includes(input.paymentProvider)
-        && !isValidGhanaMobileNumber(input.paymentPhone || '')
-    ) {
-        return 'A valid Ghana mobile number is required for mobile money.';
-    }
-
     return null;
 }
 
