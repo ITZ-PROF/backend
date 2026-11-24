@@ -6,6 +6,7 @@ import helmet from 'helmet';
 import { connectDB, disconnectDB } from './config/db.js';
 import { getAllowedOrigins, validateAuthConfiguration } from './config/auth.js';
 import authRoutes from './routes/authRoutes.js';
+import experienceRoutes from './routes/experienceRoutes.js';
 
 validateAuthConfiguration();
 
@@ -28,6 +29,7 @@ app.use(cookieParser());
 
 app.get('/health', (req, res) => res.status(200).json({ status: 'ok' }));
 app.use('/auth', authRoutes);
+app.use('/experiences', experienceRoutes);
 
 app.use((error, req, res, next) => {
     if (res.headersSent) return next(error);
