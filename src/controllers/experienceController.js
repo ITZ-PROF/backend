@@ -1,10 +1,23 @@
 import { prisma } from '../config/db.js';
 import { toExperienceDraftData, validateExperienceDraft } from '../utils/experienceValidation.js';
+import {
+    createExperienceImageSignedUrl,
+    deleteExperienceImageObject,
+    isExperienceImagePathOwnedBy,
+} from '../services/experienceImageStorage.js';
+
+function hasImagePathOwnedByAnotherUser(req) {
+    return req.body.heroImagePath
+        && !isExperienceImagePathOwnedBy(req.body.heroImagePath, req.auth.user.id);
+}
 
 export async function createExperienceDraft(req, res) {
     const validationError = validateExperienceDraft(req.body);
     if (validationError) {
         return res.status(400).json({ status: 'fail', message: validationError });
+    }
+    if (hasImagePathOwnedByAnotherUser(req)) {
+        return res.status(400).json({ status: 'fail', message: 'The selected image is not available.' });
     }
 
     try {
@@ -16,6 +29,13 @@ export async function createExperienceDraft(req, res) {
         });
         return res.status(201).json({ status: 'success', data: { experience } });
     } catch (error) {
+        if (req.body.heroImagePath && isExperienceImagePathOwnedBy(req.body.heroImagePath, req.auth.user.id)) {
+            try {
+                await deleteExperienceImageObject(req.body.heroImagePath);
+            } catch (cleanupError) {
+                console.error('Unable to remove the unreferenced experience image:', cleanupError);
+            }
+        }
         console.error('Unable to create experience draft:', error);
         return res.status(500).json({
             status: 'error',
@@ -53,7 +73,18 @@ export async function getExperienceDraft(req, res) {
             return res.status(404).json({ status: 'fail', message: 'This experience could not be found.' });
         }
 
-        return res.status(200).json({ status: 'success', data: { experience } });
+        if (!experience.heroImagePath) {
+            return res.status(200).json({ status: 'success', data: { experience } });
+        }
+        if (!isExperienceImagePathOwnedBy(experience.heroImagePath, req.auth.user.id)) {
+            throw new Error('The saved experience image path is invalid.');
+        }
+
+        const heroImageUrl = await createExperienceImageSignedUrl(experience.heroImagePath);
+        return res.status(200).json({
+            status: 'success',
+            data: { experience: { ...experience, heroImageUrl } },
+        });
     } catch (error) {
         console.error('Unable to load experience draft:', error);
         return res.status(500).json({
@@ -67,6 +98,9 @@ export async function updateExperienceDraft(req, res) {
     const validationError = validateExperienceDraft(req.body, { partial: true });
     if (validationError) {
         return res.status(400).json({ status: 'fail', message: validationError });
+    }
+    if (hasImagePathOwnedByAnotherUser(req)) {
+        return res.status(400).json({ status: 'fail', message: 'The selected image is not available.' });
     }
 
     try {

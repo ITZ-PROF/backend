@@ -14,6 +14,7 @@ const draftPayload = {
     recipientRelationship: 'Friend',
     occasion: 'birthday',
     templateKey: 'birthday-template-1',
+    heroImagePath: 'creator-id/550e8400-e29b-41d4-a716-446655440000.jpg',
     heartfeltMessage: 'Happy birthday!',
     quoteText: '',
     selectedColor: 'purple',
@@ -61,9 +62,23 @@ test('creates a draft under the authenticated creator', async () => {
 
         assert.equal(res.statusCode, 201);
         assert.equal(createArgs.data.creatorId, 'creator-id');
+        assert.equal(createArgs.data.heroImagePath, 'creator-id/550e8400-e29b-41d4-a716-446655440000.jpg');
         assert.equal(createArgs.data.status, undefined);
         assert.equal(res.body.data.experience.id, 'draft-id');
     });
+});
+
+test('rejects another creator’s uploaded image path', async () => {
+    const res = createResponse();
+    await createExperienceDraft({
+        body: {
+            ...draftPayload,
+            heroImagePath: 'other-creator/550e8400-e29b-41d4-a716-446655440000.jpg',
+        },
+        auth: { user: { id: 'creator-id' } },
+    }, res);
+
+    assert.equal(res.statusCode, 400);
 });
 
 test('lists only the authenticated creator’s drafts', async () => {

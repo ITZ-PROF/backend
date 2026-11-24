@@ -8,6 +8,7 @@ test('accepts and normalizes a valid experience draft', () => {
         recipientName: '  Sam  ',
         occasion: 'BIRTHDAY',
         templateKey: 'BIRTHDAY-TEMPLATE-1',
+        heroImagePath: 'creator-id/550e8400-e29b-41d4-a716-446655440000.jpg',
         heartfeltMessage: '  Happy birthday!  ',
         selectedColor: 'GREEN',
         themeMode: 'DARK',
@@ -22,6 +23,7 @@ test('accepts and normalizes a valid experience draft', () => {
         recipientRelationship: null,
         occasion: 'birthday',
         templateKey: 'birthday-template-1',
+        heroImagePath: 'creator-id/550e8400-e29b-41d4-a716-446655440000.jpg',
         heartfeltMessage: 'Happy birthday!',
         quoteText: null,
         selectedColor: 'green',
@@ -38,6 +40,7 @@ test('rejects unsupported values, unknown fields, and oversized text', () => {
     }, { partial: true }), /supported templateKey/i);
     assert.match(validateExperienceDraft({ unexpected: 'value' }, { partial: true }), /cannot be updated/i);
     assert.match(validateExperienceDraft({ heartfeltMessage: 'x'.repeat(10001) }, { partial: true }), /10000 characters/i);
+    assert.match(validateExperienceDraft({ heroImagePath: 'x'.repeat(256) }, { partial: true }), /255 characters/i);
 });
 
 test('requires a valid provider and Ghana phone number for mobile money', () => {
