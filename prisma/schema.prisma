@@ -24,6 +24,7 @@ model User {
   createdAt                        DateTime       @default(now())
   updatedAt                        DateTime       @updatedAt
   sessions                         AuthSession[]
+  experiences                      Experience[]
 }
 
 model AuthSession {
@@ -35,4 +36,33 @@ model AuthSession {
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, expiresAt])
+}
+
+model Experience {
+  id                     String           @id @default(uuid())
+  creatorId              String
+  creatorName            String
+  recipientName          String
+  recipientRelationship  String?
+  occasion               String
+  templateKey            String           @default("birthday-template-1")
+  heartfeltMessage       String
+  quoteText              String?
+  selectedColor          String           @default("purple")
+  themeMode              String           @default("dark")
+  paymentPhone           String?
+  paymentProvider        String?
+  status                 ExperienceStatus @default(DRAFT)
+  createdAt              DateTime         @default(now())
+  updatedAt              DateTime         @updatedAt
+  creator                User             @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+
+  @@index([creatorId, createdAt])
+}
+
+enum ExperienceStatus {
+  DRAFT
+  PENDING_PAYMENT
+  ACTIVE
+  EXPIRED
 }
