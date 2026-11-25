@@ -132,3 +132,52 @@ export async function updateExperienceDraft(req, res) {
         });
     }
 }
+
+export async function getSharedExperience(req, res) {
+    try {
+        const experience = await prisma.experience.findUnique({
+            where: { shareToken: req.params.token },
+        });
+        if (
+            !experience
+            || experience.status !== 'ACTIVE'
+            || experience.isPaymentSimulated
+        ) {
+            return res.status(404).json({
+                status: 'fail',
+                message: 'This shared experience could not be found.',
+            });
+        }
+
+        let heroImageUrl;
+        if (experience.heroImagePath) {
+            if (!isExperienceImagePathOwnedBy(experience.heroImagePath, experience.creatorId)) {
+                throw new Error('The saved experience image path is invalid.');
+            }
+            heroImageUrl = await createExperienceImageSignedUrl(experience.heroImagePath);
+        }
+
+        const sharedExperience = {
+            creatorName: experience.creatorName,
+            recipientName: experience.recipientName,
+            occasion: experience.occasion,
+            templateKey: experience.templateKey,
+            ...(heroImageUrl ? { heroImageUrl } : {}),
+            heartfeltMessage: experience.heartfeltMessage,
+            quoteText: experience.quoteText,
+            selectedColor: experience.selectedColor,
+            themeMode: experience.themeMode,
+            createdAt: experience.createdAt,
+        };
+        return res.status(200).json({
+            status: 'success',
+            data: { experience: sharedExperience },
+        });
+    } catch (error) {
+        console.error('Unable to load shared experience:', error);
+        return res.status(500).json({
+            status: 'error',
+            message: 'We could not load this experience right now. Please try again.',
+        });
+    }
+}

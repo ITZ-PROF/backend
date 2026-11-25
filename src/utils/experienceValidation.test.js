@@ -43,7 +43,7 @@ test('rejects unsupported values, unknown fields, and oversized text', () => {
     assert.match(validateExperienceDraft({ heroImagePath: 'x'.repeat(256) }, { partial: true }), /255 characters/i);
 });
 
-test('requires a valid provider and Ghana phone number for mobile money', () => {
+test('requires a provider and validates any legacy stored mobile-money number', () => {
     const input = {
         creatorName: 'Alex',
         recipientName: 'Sam',
@@ -53,7 +53,8 @@ test('requires a valid provider and Ghana phone number for mobile money', () => 
         paymentProvider: 'momo',
     };
 
-    assert.match(validateExperienceDraft(input), /mobile number is required/i);
+    assert.match(validateExperienceDraft({ ...input, paymentProvider: '' }), /paymentProvider is required/i);
+    assert.equal(validateExperienceDraft(input), null);
     assert.match(validateExperienceDraft({ ...input, paymentPhone: '12345' }), /valid Ghana mobile number/i);
     assert.equal(validateExperienceDraft({ ...input, paymentPhone: '0241234567' }), null);
 });

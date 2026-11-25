@@ -3,6 +3,7 @@ import rateLimit from 'express-rate-limit';
 import {
     createExperienceDraft,
     getExperienceDraft,
+    getSharedExperience,
     listExperienceDrafts,
     updateExperienceDraft,
 } from '../controllers/experienceController.js';
@@ -22,6 +23,14 @@ const writeLimiter = rateLimit({
     standardHeaders: true,
     legacyHeaders: false,
     message: { status: 'fail', message: 'Too many experience changes. Please try again later.' },
+});
+
+const publicShareLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 120,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { status: 'fail', message: 'Too many shared experience requests. Please try again later.' },
 });
 
 const parseExperienceImage = express.raw({
@@ -55,6 +64,7 @@ router.post(
     uploadExperienceImage
 );
 router.delete('/images', requireTrustedOrigin, requireAuth, writeLimiter, deleteExperienceImage);
+router.get('/share/:token', publicShareLimiter, getSharedExperience);
 router.post('/', requireTrustedOrigin, requireAuth, writeLimiter, createExperienceDraft);
 router.get('/:id', requireAuth, getExperienceDraft);
 router.patch('/:id', requireTrustedOrigin, requireAuth, writeLimiter, updateExperienceDraft);

@@ -4,6 +4,7 @@ import { prisma } from '../config/db.js';
 import {
     createExperienceDraft,
     getExperienceDraft,
+    getSharedExperience,
     listExperienceDrafts,
     updateExperienceDraft,
 } from './experienceController.js';
@@ -133,4 +134,58 @@ test('allows updates only while the creator’s experience is a draft', async ()
             status: 'DRAFT',
         });
     });
+});
+
+test('public sharing returns active content without internal or payment data', async () => {
+    const experience = {
+        id: 'internal-id',
+        creatorId: 'creator-id',
+        creatorName: 'Alex',
+        recipientName: 'Sam',
+        recipientRelationship: 'Friend',
+        occasion: 'birthday',
+        templateKey: 'birthday-template-1',
+        shareToken: 'random-public-token',
+        heroImagePath: null,
+        heartfeltMessage: 'Happy birthday!',
+        quoteText: 'A favorite quote',
+        selectedColor: 'purple',
+        themeMode: 'dark',
+        paymentPhone: '0241234567',
+        paymentProvider: 'momo',
+        isPaymentSimulated: false,
+        status: 'ACTIVE',
+        createdAt: new Date('2026-11-24T00:00:00.000Z'),
+    };
+    let findUniqueArgs;
+    await withMockedPrismaMethod('findUnique', async (args) => {
+        findUniqueArgs = args;
+        return experience;
+    }, async () => {
+        const res = createResponse();
+        await getSharedExperience({ params: { token: 'random-public-token' } }, res);
+
+        assert.equal(res.statusCode, 200);
+        assert.deepEqual(findUniqueArgs.where, { shareToken: 'random-public-token' });
+        assert.equal(res.body.data.experience.creatorName, 'Alex');
+        assert.equal(res.body.data.experience.id, undefined);
+        assert.equal(res.body.data.experience.paymentPhone, undefined);
+        assert.equal(res.body.data.experience.paymentProvider, undefined);
+        assert.equal(res.body.data.experience.creatorId, undefined);
+        assert.equal(res.body.data.experience.isPaymentSimulated, undefined);
+        assert.equal(res.body.data.experience.shareToken, undefined);
+    });
+});
+
+test('public sharing rejects drafts and simulated-payment records', async () => {
+    for (const experience of [
+        { status: 'DRAFT', isPaymentSimulated: false },
+        { status: 'ACTIVE', isPaymentSimulated: true },
+    ]) {
+        await withMockedPrismaMethod('findUnique', async () => experience, async () => {
+            const res = createResponse();
+            await getSharedExperience({ params: { token: 'not-shareable' } }, res);
+            assert.equal(res.statusCode, 404);
+        });
+    }
 });
