@@ -3,12 +3,14 @@ import express from 'express';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
+import swaggerUi from 'swagger-ui-express';
 import { connectDB, disconnectDB } from './config/db.js';
 import { getAllowedOrigins, validateAuthConfiguration } from './config/auth.js';
 import authRoutes from './routes/authRoutes.js';
 import experienceRoutes from './routes/experienceRoutes.js';
 import paymentRoutes from './routes/paymentRoutes.js';
 import { handlePaystackWebhook } from './controllers/paystackController.js';
+import openApiSpec from './docs/openapi.js';
 
 validateAuthConfiguration();
 
@@ -25,6 +27,16 @@ app.use(cors({
     credentials: true,
     methods: ['GET', 'POST', 'DELETE', 'OPTIONS'],
 }));
+app.use(
+    '/api-docs',
+    helmet({ contentSecurityPolicy: false }),
+    swaggerUi.serve,
+    swaggerUi.setup(openApiSpec)
+);
+app.get('/api-docs.json', helmet({ contentSecurityPolicy: false }), (req, res) => {
+    res.json(openApiSpec);
+});
+app.use(helmet());
 app.post(
     '/payments/paystack/webhook',
     express.raw({ type: 'application/json', limit: '64kb' }),
