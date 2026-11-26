@@ -1,5 +1,5 @@
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const MIN_PASSWORD_LENGTH = 12;
+const MIN_PASSWORD_LENGTH = 8;
 const MAX_PASSWORD_BYTES = 72;
 
 export function normalizeEmail(email) {
@@ -28,7 +28,7 @@ export function validateRegistration(body = {}) {
         return 'Please provide a valid email address.';
     }
     if (!validatePassword(password)) {
-        return 'Password must be at least 12 characters and no more than 72 UTF-8 bytes.';
+        return 'Password must be at least 8 characters and no more than 72 UTF-8 bytes.';
     }
     return null;
 }
