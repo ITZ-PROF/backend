@@ -423,7 +423,7 @@ const openApiSpec = {
                 properties: {
                     fullName: { type: 'string', minLength: 2, maxLength: 120 },
                     email: { type: 'string', format: 'email', maxLength: 254 },
-                    password: { type: 'string', minLength: 12, description: 'At most 72 UTF-8 bytes.' },
+                    password: { type: 'string', minLength: 8, description: 'At most 72 UTF-8 bytes.' },
                 },
             },
             EmailRequest: {
@@ -455,7 +455,7 @@ const openApiSpec = {
                 required: ['token', 'password'],
                 properties: {
                     token: { type: 'string', minLength: 64, maxLength: 64 },
-                    password: { type: 'string', minLength: 12, description: 'At most 72 UTF-8 bytes.' },
+                    password: { type: 'string', minLength: 8, description: 'At most 72 UTF-8 bytes.' },
                 },
             },
             User: {
