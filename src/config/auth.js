@@ -25,7 +25,7 @@ export function validateAuthConfiguration() {
         throw new Error('JWT_SECRET must be configured with at least 32 bytes');
     }
 
-    const sameSite = (process.env.COOKIE_SAME_SITE || 'strict').toLowerCase();
+    const sameSite = (process.env.COOKIE_SAME_SITE || 'lax').toLowerCase();
     if (!['strict', 'lax', 'none'].includes(sameSite)) {
         throw new Error('COOKIE_SAME_SITE must be strict, lax, or none');
     }
@@ -49,12 +49,11 @@ export function authCookieOptions() {
     const options = {
         httpOnly: true,
         secure: process.env.NODE_ENV === 'production',
-        sameSite: (process.env.COOKIE_SAME_SITE || 'strict').toLowerCase(),
+        sameSite: (process.env.COOKIE_SAME_SITE || 'lax').toLowerCase(),
         path: '/',
         maxAge: SESSION_TTL_MS,
     };
 
-    if (process.env.COOKIE_DOMAIN) options.domain = process.env.COOKIE_DOMAIN;
     return options;
 }
 

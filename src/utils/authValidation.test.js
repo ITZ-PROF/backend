@@ -14,6 +14,8 @@ test('normalizes email addresses before account lookup', () => {
 });
 
 test('enforces a usable bcrypt-compatible password length', () => {
+    assert.equal(validatePassword('12345678'), true);
+    assert.equal(validatePassword('1234567'), false);
     assert.equal(validatePassword('long-enough-password'), true);
     assert.equal(validatePassword('short'), false);
     assert.equal(validatePassword('é'.repeat(36)), true);
@@ -26,6 +28,11 @@ test('rejects malformed or incomplete registration payloads', () => {
     assert.equal(validateRegistration({
         fullName: 'Creator Name',
         email: 'CREATOR@example.com',
-        password: 'long-enough-password',
+        password: '12345678',
     }), null);
+    assert.match(validateRegistration({
+        fullName: 'Creator Name',
+        email: 'creator@example.com',
+        password: '1234567',
+    }), /at least 8 characters/i);
 });

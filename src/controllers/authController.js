@@ -273,7 +273,7 @@ export const resetPassword = async (req, res) => {
     if (!validatePassword(password)) {
         return res.status(400).json({
             status: 'fail',
-            message: 'Password must be at least 12 characters and no more than 72 UTF-8 bytes.',
+            message: 'Password must be at least 8 characters and no more than 72 UTF-8 bytes.',
         });
     }
 
