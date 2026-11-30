@@ -88,52 +88,9 @@ export async function listExperienceDrafts(req, res) {
     }
 }
 
-export async function moveExperienceToExpired(req, res) {
-    const { id } = req.params;
-    const creatorId = req.auth.user.id;
-
-    try {
-        const result = await prisma.experience.updateMany({
-            where: {
-                id,
-                creatorId,
-                status: { in: ['ACTIVE', 'DRAFT', 'EXPIRED'] },
-            },
-            data: {
-                status: 'EXPIRED',
-                expiresAt: new Date(),
-            },
-        });
-
-        if (result.count !== 1) {
-            const experience = await prisma.experience.findFirst({
-                where: { id, creatorId },
-                select: { id: true },
-            });
-            return res.status(experience ? 409 : 404).json({
-                status: 'fail',
-                message: experience
-                    ? 'This experience cannot be moved while payment is being processed.'
-                    : 'This experience could not be found.',
-            });
-        }
-
-        const experience = await prisma.experience.findFirst({
-            where: { id, creatorId },
-        });
-        return res.status(200).json({ status: 'success', data: { experience } });
-    } catch (error) {
-        console.error('Unable to move experience to expired:', error);
-        return res.status(500).json({
-            status: 'error',
-            message: 'We could not move this experience to expired right now. Please try again.',
-        });
-    }
-}
-
 export async function getExperienceDraft(req, res) {
     try {
-        const experience = await prisma.experience.findFirst({
+        let experience = await prisma.experience.findFirst({
             where: {
                 id: req.params.id,
                 creatorId: req.auth.user.id,
@@ -142,6 +99,18 @@ export async function getExperienceDraft(req, res) {
 
         if (!experience) {
             return res.status(404).json({ status: 'fail', message: 'This experience could not be found.' });
+        }
+
+        if (
+            experience.status === 'ACTIVE'
+            && experience.expiresAt
+            && experience.expiresAt <= new Date()
+        ) {
+            await expireElapsedExperiences({
+                id: experience.id,
+                creatorId: req.auth.user.id,
+            });
+            experience = { ...experience, status: 'EXPIRED' };
         }
 
         if (!experience.heroImagePath) {

@@ -8,7 +8,6 @@ import {
     getExperienceDraft,
     getSharedExperience,
     listExperienceDrafts,
-    moveExperienceToExpired,
     updateExperienceDraft,
 } from './experienceController.js';
 
@@ -110,31 +109,32 @@ test('lists only the authenticated creator’s drafts', async () => {
     });
 });
 
-test('moves a creator-owned experience to expired without deleting payment history', async () => {
-    let updateArgs;
+test('automatically expires active experiences after 15 days when reading a draft', async () => {
+    let expiryArgs;
     await withMockedPrismaMethod('updateMany', async (args) => {
-        updateArgs = args;
+        expiryArgs = args;
         return { count: 1 };
     }, async () => {
         await withMockedPrismaMethod('findFirst', async () => ({
             id: 'experience-id',
-            status: 'EXPIRED',
+            creatorId: 'creator-id',
+            heroImagePath: null,
+            status: 'ACTIVE',
+            expiresAt: new Date('2026-01-01T00:00:00.000Z'),
         }), async () => {
             const res = createResponse();
-            await moveExperienceToExpired({
+            await getExperienceDraft({
                 params: { id: 'experience-id' },
                 auth: { user: { id: 'creator-id' } },
             }, res);
 
             assert.equal(res.statusCode, 200);
             assert.equal(res.body.data.experience.status, 'EXPIRED');
-            assert.deepEqual(updateArgs.where, {
-                id: 'experience-id',
-                creatorId: 'creator-id',
-                status: { in: ['ACTIVE', 'DRAFT', 'EXPIRED'] },
-            });
-            assert.equal(updateArgs.data.status, 'EXPIRED');
-            assert.ok(updateArgs.data.expiresAt instanceof Date);
+            assert.equal(expiryArgs.where.id, 'experience-id');
+            assert.equal(expiryArgs.where.creatorId, 'creator-id');
+            assert.equal(expiryArgs.where.status, 'ACTIVE');
+            assert.ok(expiryArgs.where.expiresAt.lte instanceof Date);
+            assert.deepEqual(expiryArgs.data, { status: 'EXPIRED' });
         });
     });
 });

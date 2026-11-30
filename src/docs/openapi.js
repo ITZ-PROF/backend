@@ -320,23 +320,6 @@ const openApiSpec = {
                 },
             },
         },
-        '/experiences/{id}/expire': {
-            parameters: [{
-                name: 'id',
-                in: 'path',
-                required: true,
-                schema: { type: 'string', format: 'uuid' },
-            }],
-            patch: {
-                tags: ['Experiences'],
-                summary: "Move one of the signed-in creator's experiences to expired",
-                security: [{ cookieAuth: [] }],
-                responses: {
-                    200: { description: 'Experience moved to expired.', content: jsonResponse('ExperienceResponse') },
-                    ...errorResponses,
-                },
-            },
-        },
         '/payments/paystack/experiences/{id}/initialize': {
             post: {
                 tags: ['Payments'],
