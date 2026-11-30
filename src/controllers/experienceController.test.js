@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { prisma } from '../config/db.js';
 import {
+    addDashboardImageUrls,
     createExperienceDraft,
     getExperienceDraft,
     getSharedExperience,
@@ -95,6 +96,34 @@ test('lists only the authenticated creator’s drafts', async () => {
         assert.deepEqual(findManyArgs.where, { creatorId: 'creator-id' });
         assert.deepEqual(res.body.data.experiences, []);
     });
+});
+
+test('adds signed URLs for creator-owned dashboard images', async () => {
+    const experiences = [
+        { id: 'with-image', heroImagePath: draftPayload.heroImagePath },
+        { id: 'without-image', heroImagePath: null },
+    ];
+    const signedPaths = [];
+
+    const result = await addDashboardImageUrls(experiences, 'creator-id', async (path) => {
+        signedPaths.push(path);
+        return `https://images.example/${path}`;
+    });
+
+    assert.deepEqual(signedPaths, [draftPayload.heroImagePath]);
+    assert.equal(result[0].heroImageUrl, `https://images.example/${draftPayload.heroImagePath}`);
+    assert.equal(result[1].heroImageUrl, undefined);
+});
+
+test('does not sign dashboard image paths owned by another creator', async () => {
+    await assert.rejects(
+        addDashboardImageUrls(
+            [{ heroImagePath: 'another-creator/550e8400-e29b-41d4-a716-446655440000.jpg' }],
+            'creator-id',
+            async () => 'https://images.example/photo.jpg'
+        ),
+        /image path is invalid/
+    );
 });
 
 test('does not expose another creator’s draft by id', async () => {
