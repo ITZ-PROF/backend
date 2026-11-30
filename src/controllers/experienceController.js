@@ -11,6 +11,20 @@ function hasImagePathOwnedByAnotherUser(req) {
         && !isExperienceImagePathOwnedBy(req.body.heroImagePath, req.auth.user.id);
 }
 
+export async function addDashboardImageUrls(experiences, creatorId, createSignedUrl = createExperienceImageSignedUrl) {
+    return Promise.all(experiences.map(async (experience) => {
+        if (!experience.heroImagePath) return experience;
+        if (!isExperienceImagePathOwnedBy(experience.heroImagePath, creatorId)) {
+            throw new Error('The saved experience image path is invalid.');
+        }
+
+        return {
+            ...experience,
+            heroImageUrl: await createSignedUrl(experience.heroImagePath),
+        };
+    }));
+}
+
 export async function createExperienceDraft(req, res) {
     const validationError = validateExperienceDraft(req.body);
     if (validationError) {
@@ -50,7 +64,8 @@ export async function listExperienceDrafts(req, res) {
             where: { creatorId: req.auth.user.id },
             orderBy: { createdAt: 'desc' },
         });
-        return res.status(200).json({ status: 'success', data: { experiences } });
+        const experiencesWithImages = await addDashboardImageUrls(experiences, req.auth.user.id);
+        return res.status(200).json({ status: 'success', data: { experiences: experiencesWithImages } });
     } catch (error) {
         console.error('Unable to list experience drafts:', error);
         return res.status(500).json({
