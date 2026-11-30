@@ -4,9 +4,11 @@ import { prisma } from '../config/db.js';
 import {
     addDashboardImageUrls,
     createExperienceDraft,
+    deleteExperience,
     getExperienceDraft,
     getSharedExperience,
     listExperienceDrafts,
+    moveExperienceToExpired,
     updateExperienceDraft,
 } from './experienceController.js';
 
@@ -85,16 +87,55 @@ test('rejects another creator’s uploaded image path', async () => {
 
 test('lists only the authenticated creator’s drafts', async () => {
     let findManyArgs;
-    await withMockedPrismaMethod('findMany', async (args) => {
-        findManyArgs = args;
-        return [];
+    let expiryArgs;
+    await withMockedPrismaMethod('updateMany', async (args) => {
+        expiryArgs = args;
+        return { count: 0 };
     }, async () => {
-        const res = createResponse();
-        await listExperienceDrafts({ auth: { user: { id: 'creator-id' } } }, res);
+        await withMockedPrismaMethod('findMany', async (args) => {
+            findManyArgs = args;
+            return [];
+        }, async () => {
+            const res = createResponse();
+            await listExperienceDrafts({ auth: { user: { id: 'creator-id' } } }, res);
 
-        assert.equal(res.statusCode, 200);
-        assert.deepEqual(findManyArgs.where, { creatorId: 'creator-id' });
-        assert.deepEqual(res.body.data.experiences, []);
+            assert.equal(res.statusCode, 200);
+            assert.deepEqual(findManyArgs.where, { creatorId: 'creator-id' });
+            assert.deepEqual(res.body.data.experiences, []);
+            assert.equal(expiryArgs.where.creatorId, 'creator-id');
+            assert.equal(expiryArgs.where.status, 'ACTIVE');
+            assert.ok(expiryArgs.where.expiresAt.lte instanceof Date);
+            assert.deepEqual(expiryArgs.data, { status: 'EXPIRED' });
+        });
+    });
+});
+
+test('moves a creator-owned experience to expired without deleting payment history', async () => {
+    let updateArgs;
+    await withMockedPrismaMethod('updateMany', async (args) => {
+        updateArgs = args;
+        return { count: 1 };
+    }, async () => {
+        await withMockedPrismaMethod('findFirst', async () => ({
+            id: 'experience-id',
+            status: 'EXPIRED',
+        }), async () => {
+            const res = createResponse();
+            await moveExperienceToExpired({
+                params: { id: 'experience-id' },
+                auth: { user: { id: 'creator-id' } },
+            }, res);
+
+            assert.equal(res.statusCode, 200);
+            assert.equal(res.body.data.experience.status, 'EXPIRED');
+            assert.deepEqual(updateArgs.where, {
+                id: 'experience-id',
+                creatorId: 'creator-id',
+                status: { in: ['ACTIVE', 'DRAFT', 'EXPIRED'] },
+            });
+            assert.equal(updateArgs.data.status, 'EXPIRED');
+            assert.ok(updateArgs.data.expiresAt instanceof Date);
+        });
     });
 });
 
@@ -217,4 +258,68 @@ test('public sharing rejects drafts and simulated-payment records', async () => 
             assert.equal(res.statusCode, 404);
         });
     }
+});
+
+test('expires the public link when its 15-day lifetime has passed', async () => {
+    let updateArgs;
+    await withMockedPrismaMethod('updateMany', async (args) => {
+        updateArgs = args;
+        return { count: 1 };
+    }, async () => {
+        await withMockedPrismaMethod('findUnique', async () => ({
+            id: 'experience-id',
+            creatorId: 'creator-id',
+            shareToken: 'expired-token',
+            heroImagePath: null,
+            status: 'ACTIVE',
+            isPaymentSimulated: false,
+            expiresAt: new Date('2026-01-01T00:00:00.000Z'),
+        }), async () => {
+            const res = createResponse();
+            await getSharedExperience({ params: { token: 'expired-token' } }, res);
+
+            assert.equal(res.statusCode, 404);
+            assert.equal(updateArgs.where.id, 'experience-id');
+            assert.equal(updateArgs.where.status, 'ACTIVE');
+            assert.ok(updateArgs.where.expiresAt.lte instanceof Date);
+            assert.deepEqual(updateArgs.data, { status: 'EXPIRED' });
+        });
+    });
+});
+
+test('deletes a creator-owned experience', async () => {
+    let findArgs;
+    let deleteArgs;
+    await withMockedPrismaMethod('findFirst', async (args) => {
+        findArgs = args;
+        return { id: 'experience-id', heroImagePath: null };
+    }, async () => {
+        await withMockedPrismaMethod('deleteMany', async (args) => {
+            deleteArgs = args;
+            return { count: 1 };
+        }, async () => {
+            const res = createResponse();
+            await deleteExperience({
+                params: { id: 'experience-id' },
+                auth: { user: { id: 'creator-id' } },
+            }, res);
+
+            assert.equal(res.statusCode, 200);
+            assert.equal(res.body.status, 'success');
+            assert.deepEqual(findArgs.where, { id: 'experience-id', creatorId: 'creator-id' });
+            assert.deepEqual(deleteArgs.where, { id: 'experience-id', creatorId: 'creator-id' });
+        });
+    });
+});
+
+test('returns 404 when deleting an unowned or missing experience', async () => {
+    await withMockedPrismaMethod('findFirst', async () => null, async () => {
+        const res = createResponse();
+        await deleteExperience({
+            params: { id: 'missing-id' },
+            auth: { user: { id: 'creator-id' } },
+        }, res);
+
+        assert.equal(res.statusCode, 404);
+    });
 });

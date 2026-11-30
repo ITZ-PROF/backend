@@ -56,12 +56,14 @@ model Experience {
   isPaymentSimulated     Boolean          @default(false)
   shareToken             String?          @unique
   status                 ExperienceStatus @default(DRAFT)
+  expiresAt              DateTime?
   createdAt              DateTime         @default(now())
   updatedAt              DateTime         @updatedAt
   creator                User             @relation(fields: [creatorId], references: [id], onDelete: Cascade)
   paymentTransactions    PaymentTransaction[]
 
   @@index([creatorId, createdAt])
+  @@index([status, expiresAt])
 }
 
 model PaymentTransaction {

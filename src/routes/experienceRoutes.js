@@ -2,9 +2,11 @@ import express from 'express';
 import rateLimit from 'express-rate-limit';
 import {
     createExperienceDraft,
+    deleteExperience,
     getExperienceDraft,
     getSharedExperience,
     listExperienceDrafts,
+    moveExperienceToExpired,
     updateExperienceDraft,
 } from '../controllers/experienceController.js';
 import {
@@ -67,6 +69,8 @@ router.delete('/images', requireTrustedOrigin, requireAuth, writeLimiter, delete
 router.get('/share/:token', publicShareLimiter, getSharedExperience);
 router.post('/', requireTrustedOrigin, requireAuth, writeLimiter, createExperienceDraft);
 router.get('/:id', requireAuth, getExperienceDraft);
+router.patch('/:id/expire', requireTrustedOrigin, requireAuth, writeLimiter, moveExperienceToExpired);
 router.patch('/:id', requireTrustedOrigin, requireAuth, writeLimiter, updateExperienceDraft);
+router.delete('/:id', requireTrustedOrigin, requireAuth, writeLimiter, deleteExperience);
 
 export default router;

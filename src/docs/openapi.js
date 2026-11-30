@@ -310,6 +310,32 @@ const openApiSpec = {
                     ...errorResponses,
                 },
             },
+            delete: {
+                tags: ['Experiences'],
+                summary: "Delete one of the signed-in creator's experiences",
+                security: [{ cookieAuth: [] }],
+                responses: {
+                    200: { description: 'Experience deleted.', content: jsonResponse('MessageResponse') },
+                    ...errorResponses,
+                },
+            },
+        },
+        '/experiences/{id}/expire': {
+            parameters: [{
+                name: 'id',
+                in: 'path',
+                required: true,
+                schema: { type: 'string', format: 'uuid' },
+            }],
+            patch: {
+                tags: ['Experiences'],
+                summary: "Move one of the signed-in creator's experiences to expired",
+                security: [{ cookieAuth: [] }],
+                responses: {
+                    200: { description: 'Experience moved to expired.', content: jsonResponse('ExperienceResponse') },
+                    ...errorResponses,
+                },
+            },
         },
         '/payments/paystack/experiences/{id}/initialize': {
             post: {
@@ -537,6 +563,7 @@ const openApiSpec = {
                     isPaymentSimulated: { type: 'boolean' },
                     shareToken: { type: 'string', nullable: true },
                     status: { type: 'string', enum: ['DRAFT', 'PENDING_PAYMENT', 'ACTIVE', 'EXPIRED'] },
+                    expiresAt: { type: 'string', format: 'date-time', nullable: true },
                     createdAt: { type: 'string', format: 'date-time' },
                     updatedAt: { type: 'string', format: 'date-time' },
                 },

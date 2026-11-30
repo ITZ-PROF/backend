@@ -213,6 +213,7 @@ test('activates and creates a share token only after Paystack confirms matching 
         assert.equal(updatedExperience.data.status, 'ACTIVE');
         assert.equal(updatedExperience.data.isPaymentSimulated, false);
         assert.match(updatedExperience.data.shareToken, /^[A-Za-z0-9_-]{43}$/);
+        assert.equal(updatedExperience.data.expiresAt.toISOString(), '2026-12-09T19:00:00.000Z');
     });
 });
 

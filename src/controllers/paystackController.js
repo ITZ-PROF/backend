@@ -8,6 +8,9 @@ import {
     verifyPaystackWebhookSignature,
 } from '../services/paystackService.js';
 
+const EXPERIENCE_ACCESS_DAYS = 15;
+const EXPERIENCE_ACCESS_DURATION_MS = EXPERIENCE_ACCESS_DAYS * 24 * 60 * 60 * 1000;
+
 class PaymentFlowError extends Error {
     constructor(statusCode, message) {
         super(message);
@@ -27,14 +30,51 @@ function isValidReference(reference) {
         && /^[A-Za-z0-9._-]+$/.test(reference);
 }
 
+async function restoreExperienceAfterPaymentAttempt(transaction, experienceId) {
+    const now = new Date();
+    await transaction.experience.updateMany({
+        where: {
+            id: experienceId,
+            status: 'PENDING_PAYMENT',
+            expiresAt: { lte: now },
+        },
+        data: { status: 'EXPIRED' },
+    });
+    await transaction.experience.updateMany({
+        where: {
+            id: experienceId,
+            status: 'PENDING_PAYMENT',
+            OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+        },
+        data: { status: 'DRAFT' },
+    });
+}
+
 async function reservePaymentAttempt({ experienceId, creatorId, amount, currency, reference }) {
     return prisma.$transaction(async (transaction) => {
-        const experience = await transaction.experience.findFirst({
+        let experience = await transaction.experience.findFirst({
             where: { id: experienceId, creatorId },
         });
-        let canStartAttempt = experience?.status === 'DRAFT';
+        let canStartAttempt = experience?.status === 'DRAFT' || experience?.status === 'EXPIRED';
         if (!experience) {
             throw new PaymentFlowError(404, 'This experience could not be found.');
+        }
+        if (
+            experience.status === 'ACTIVE'
+            && experience.expiresAt
+            && experience.expiresAt <= new Date()
+        ) {
+            await transaction.experience.updateMany({
+                where: {
+                    id: experienceId,
+                    creatorId,
+                    status: 'ACTIVE',
+                    expiresAt: { lte: new Date() },
+                },
+                data: { status: 'EXPIRED' },
+            });
+            experience = { ...experience, status: 'EXPIRED' };
+            canStartAttempt = true;
         }
         if (experience.status === 'ACTIVE' && !experience.isPaymentSimulated) {
             throw new PaymentFlowError(409, 'This experience has already been paid for.');
@@ -60,14 +100,11 @@ async function reservePaymentAttempt({ experienceId, creatorId, amount, currency
                 where: { id: existingAttempt.id, status: 'INITIALIZING' },
                 data: { status: 'FAILED' },
             });
-            await transaction.experience.updateMany({
-                where: { id: experienceId, creatorId, status: 'PENDING_PAYMENT' },
-                data: { status: 'DRAFT' },
-            });
+            await restoreExperienceAfterPaymentAttempt(transaction, experienceId);
             canStartAttempt = true;
         }
         if (!canStartAttempt) {
-            throw new PaymentFlowError(409, 'Only a saved draft can be paid for.');
+            throw new PaymentFlowError(409, 'Only a saved draft or expired experience can be paid for.');
         }
         const channels = getPaymentChannels(experience.paymentProvider);
 
@@ -81,7 +118,7 @@ async function reservePaymentAttempt({ experienceId, creatorId, amount, currency
             },
         });
         const updated = await transaction.experience.updateMany({
-            where: { id: experienceId, creatorId, status: 'DRAFT' },
+            where: { id: experienceId, creatorId, status: { in: ['DRAFT', 'EXPIRED'] } },
             data: { status: 'PENDING_PAYMENT', isPaymentSimulated: false },
         });
         if (updated.count !== 1) {
@@ -102,10 +139,7 @@ async function markPaymentFailed(paymentId, experienceId) {
             data: { status: 'FAILED' },
         });
         if (updated.count === 1) {
-            await transaction.experience.updateMany({
-                where: { id: experienceId, status: 'PENDING_PAYMENT' },
-                data: { status: 'DRAFT' },
-            });
+            await restoreExperienceAfterPaymentAttempt(transaction, experienceId);
         }
     });
 }
@@ -132,7 +166,8 @@ async function activateVerifiedPayment(reference, verified) {
             return payment.experience;
         }
 
-        const paidAt = verified.paid_at ? new Date(verified.paid_at) : new Date();
+        const paymentDate = verified.paid_at ? new Date(verified.paid_at) : new Date();
+        const paidAt = Number.isNaN(paymentDate.getTime()) ? new Date() : paymentDate;
         const updatePayment = await transaction.paymentTransaction.updateMany({
             where: {
                 id: payment.id,
@@ -142,7 +177,7 @@ async function activateVerifiedPayment(reference, verified) {
                 status: 'SUCCESS',
                 gatewayTransactionId: verified.id == null ? null : String(verified.id),
                 channel: typeof verified.channel === 'string' ? verified.channel : null,
-                paidAt: Number.isNaN(paidAt.getTime()) ? new Date() : paidAt,
+                paidAt,
             },
         });
         if (updatePayment.count !== 1) {
@@ -164,6 +199,7 @@ async function activateVerifiedPayment(reference, verified) {
                 status: 'ACTIVE',
                 isPaymentSimulated: false,
                 shareToken: randomBytes(32).toString('base64url'),
+                expiresAt: new Date(paidAt.getTime() + EXPERIENCE_ACCESS_DURATION_MS),
             },
         });
         if (updateExperience.count !== 1) {

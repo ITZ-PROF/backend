@@ -4,11 +4,23 @@ import {
     createExperienceImageSignedUrl,
     deleteExperienceImageObject,
     isExperienceImagePathOwnedBy,
+    isExperienceImageStorageConfigured,
 } from '../services/experienceImageStorage.js';
 
 function hasImagePathOwnedByAnotherUser(req) {
     return req.body.heroImagePath
         && !isExperienceImagePathOwnedBy(req.body.heroImagePath, req.auth.user.id);
+}
+
+async function expireElapsedExperiences(where) {
+    await prisma.experience.updateMany({
+        where: {
+            ...where,
+            status: 'ACTIVE',
+            expiresAt: { lte: new Date() },
+        },
+        data: { status: 'EXPIRED' },
+    });
 }
 
 export async function addDashboardImageUrls(experiences, creatorId, createSignedUrl = createExperienceImageSignedUrl) {
@@ -60,6 +72,7 @@ export async function createExperienceDraft(req, res) {
 
 export async function listExperienceDrafts(req, res) {
     try {
+        await expireElapsedExperiences({ creatorId: req.auth.user.id });
         const experiences = await prisma.experience.findMany({
             where: { creatorId: req.auth.user.id },
             orderBy: { createdAt: 'desc' },
@@ -71,6 +84,49 @@ export async function listExperienceDrafts(req, res) {
         return res.status(500).json({
             status: 'error',
             message: 'We could not load your experiences right now. Please try again.',
+        });
+    }
+}
+
+export async function moveExperienceToExpired(req, res) {
+    const { id } = req.params;
+    const creatorId = req.auth.user.id;
+
+    try {
+        const result = await prisma.experience.updateMany({
+            where: {
+                id,
+                creatorId,
+                status: { in: ['ACTIVE', 'DRAFT', 'EXPIRED'] },
+            },
+            data: {
+                status: 'EXPIRED',
+                expiresAt: new Date(),
+            },
+        });
+
+        if (result.count !== 1) {
+            const experience = await prisma.experience.findFirst({
+                where: { id, creatorId },
+                select: { id: true },
+            });
+            return res.status(experience ? 409 : 404).json({
+                status: 'fail',
+                message: experience
+                    ? 'This experience cannot be moved while payment is being processed.'
+                    : 'This experience could not be found.',
+            });
+        }
+
+        const experience = await prisma.experience.findFirst({
+            where: { id, creatorId },
+        });
+        return res.status(200).json({ status: 'success', data: { experience } });
+    } catch (error) {
+        console.error('Unable to move experience to expired:', error);
+        return res.status(500).json({
+            status: 'error',
+            message: 'We could not move this experience to expired right now. Please try again.',
         });
     }
 }
@@ -148,15 +204,83 @@ export async function updateExperienceDraft(req, res) {
     }
 }
 
+export async function deleteExperience(req, res) {
+    const { id } = req.params;
+    const creatorId = req.auth.user.id;
+
+    try {
+        const existing = await prisma.experience.findFirst({
+            where: { id, creatorId },
+            select: { id: true, heroImagePath: true },
+        });
+
+        if (!existing) {
+            return res.status(404).json({
+                status: 'fail',
+                message: 'This experience could not be found.',
+            });
+        }
+
+        const deleted = await prisma.experience.deleteMany({
+            where: { id, creatorId },
+        });
+
+        if (deleted.count !== 1) {
+            return res.status(404).json({
+                status: 'fail',
+                message: 'This experience could not be found.',
+            });
+        }
+
+        if (
+            existing.heroImagePath
+            && isExperienceImagePathOwnedBy(existing.heroImagePath, creatorId)
+            && isExperienceImageStorageConfigured()
+        ) {
+            try {
+                await deleteExperienceImageObject(existing.heroImagePath);
+            } catch (cleanupError) {
+                console.error('Unable to remove deleted experience image:', cleanupError);
+            }
+        }
+
+        return res.status(200).json({
+            status: 'success',
+            message: 'Experience deleted.',
+        });
+    } catch (error) {
+        console.error('Unable to delete experience:', error);
+        return res.status(500).json({
+            status: 'error',
+            message: 'We could not delete this experience right now. Please try again.',
+        });
+    }
+}
+
 export async function getSharedExperience(req, res) {
     try {
         const experience = await prisma.experience.findUnique({
             where: { shareToken: req.params.token },
         });
         if (
+            experience?.status === 'ACTIVE'
+            && experience.expiresAt
+            && experience.expiresAt <= new Date()
+        ) {
+            await prisma.experience.updateMany({
+                where: {
+                    id: experience.id,
+                    status: 'ACTIVE',
+                    expiresAt: { lte: new Date() },
+                },
+                data: { status: 'EXPIRED' },
+            });
+        }
+        if (
             !experience
             || experience.status !== 'ACTIVE'
             || experience.isPaymentSimulated
+            || (experience.expiresAt && experience.expiresAt <= new Date())
         ) {
             return res.status(404).json({
                 status: 'fail',
