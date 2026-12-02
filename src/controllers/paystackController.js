@@ -236,7 +236,7 @@ export async function initializeExperiencePayment(req, res) {
     let experienceId;
 
     try {
-        const config = getPaystackCheckoutConfig();
+        const config = getPaystackCheckoutConfig(req.get?.('origin'));
         const reference = `DLE${randomBytes(16).toString('hex')}`;
         const reservation = await reservePaymentAttempt({
             experienceId: req.params.id,

@@ -1,6 +1,9 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
+import { getAllowedOrigins } from '../config/auth.js';
 
 const PAYSTACK_API_URL = 'https://api.paystack.co';
+/** Frontend route that finishes checkout (DLE/src/App.tsx). */
+const PAYMENT_CALLBACK_PATH = '/payment/callback';
 
 export class PaystackConfigurationError extends Error {}
 
@@ -38,9 +41,27 @@ export function parseGhsAmountToPesewas(value) {
     return amount;
 }
 
-export function getPaystackCheckoutConfig() {
+/**
+ * Returns the frontend origin that started checkout when it is one of the trusted
+ * CORS origins, so Paystack sends the user back to the same site (prod or staging)
+ * where their session cookie lives.
+ */
+function getTrustedRequestOrigin(requestOrigin) {
+    if (!requestOrigin) return null;
+    try {
+        const origin = new URL(requestOrigin).origin;
+        return getAllowedOrigins().includes(origin) ? origin : null;
+    } catch {
+        return null;
+    }
+}
+
+export function getPaystackCheckoutConfig(requestOrigin) {
     getSecretKey();
-    const callbackUrl = process.env.PAYSTACK_CALLBACK_URL;
+    const trustedOrigin = getTrustedRequestOrigin(requestOrigin);
+    const callbackUrl = trustedOrigin
+        ? `${trustedOrigin}${PAYMENT_CALLBACK_PATH}`
+        : process.env.PAYSTACK_CALLBACK_URL;
     if (!callbackUrl) {
         throw new PaystackConfigurationError('PAYSTACK_CALLBACK_URL is not configured.');
     }

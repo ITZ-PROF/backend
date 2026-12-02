@@ -61,6 +61,30 @@ test('requires a test secret key when configured for test mode', async () => {
     });
 });
 
+test('returns checkout to the trusted frontend origin that started it', async () => {
+    await withEnvironment({
+        PAYSTACK_MODE: 'test',
+        PAYSTACK_SECRET_KEY: 'sk_test_not-a-real-key',
+        PAYSTACK_AMOUNT_GHS: '20',
+        PAYSTACK_CURRENCY: 'GHS',
+        PAYSTACK_CALLBACK_URL: 'https://prod.example.com/payment/callback',
+        CORS_ORIGINS: 'https://prod.example.com,https://staging.example.com',
+    }, async () => {
+        assert.equal(
+            getPaystackCheckoutConfig('https://staging.example.com').callbackUrl,
+            'https://staging.example.com/payment/callback'
+        );
+        assert.equal(
+            getPaystackCheckoutConfig('https://evil.example.com').callbackUrl,
+            'https://prod.example.com/payment/callback'
+        );
+        assert.equal(
+            getPaystackCheckoutConfig(undefined).callbackUrl,
+            'https://prod.example.com/payment/callback'
+        );
+    });
+});
+
 test('initializes hosted checkout with the server-calculated amount and callback', async () => {
     await withEnvironment({
         PAYSTACK_MODE: 'test',
