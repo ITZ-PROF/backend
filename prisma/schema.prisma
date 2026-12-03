@@ -50,6 +50,9 @@ model Experience {
   templateKey            String           @default("birthday-template-1")
   heroImagePath          String?
   heartfeltMessage       String
+  // Optional letter opening/closing; "{name}" is replaced with the recipient's name.
+  letterGreeting         String?
+  letterSignoff          String?
   quoteText              String?
   selectedColor          String           @default("purple")
   themeMode              String           @default("dark")

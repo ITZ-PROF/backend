@@ -318,6 +318,8 @@ export async function getSharedExperience(req, res) {
             templateKey: experience.templateKey,
             ...(heroImageUrl ? { heroImageUrl } : {}),
             heartfeltMessage: experience.heartfeltMessage,
+            letterGreeting: experience.letterGreeting,
+            letterSignoff: experience.letterSignoff,
             quoteText: experience.quoteText,
             selectedColor: experience.selectedColor,
             themeMode: experience.themeMode,

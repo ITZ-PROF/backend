@@ -26,6 +26,8 @@ test('accepts and normalizes a valid experience draft', () => {
         templateKey: 'birthday-template-1',
         heroImagePath: 'creator-id/550e8400-e29b-41d4-a716-446655440000.jpg',
         heartfeltMessage: 'Happy birthday!',
+        letterGreeting: null,
+        letterSignoff: null,
         quoteText: null,
         selectedColor: 'green',
         themeMode: 'dark',
@@ -38,6 +40,11 @@ test('accepts an optional milestone and rejects one that is too long', () => {
     assert.equal(validateExperienceDraft({ milestone: 'Thirty years' }, { partial: true }), null);
     assert.deepEqual(toExperienceDraftData({ milestone: '  Thirty years ' }, { partial: true }), { milestone: 'Thirty years' });
     assert.match(validateExperienceDraft({ milestone: 'x'.repeat(61) }, { partial: true }), /milestone must be no more than 60/);
+});
+
+test('accepts an optional letter greeting and sign-off up to 80 characters', () => {
+    assert.equal(validateExperienceDraft({ letterGreeting: 'My dearest {name},', letterSignoff: 'Forever yours,' }, { partial: true }), null);
+    assert.match(validateExperienceDraft({ letterSignoff: 'x'.repeat(81) }, { partial: true }), /letterSignoff must be no more than 80/);
 });
 
 test('rejects unsupported values, unknown fields, and oversized text', () => {
