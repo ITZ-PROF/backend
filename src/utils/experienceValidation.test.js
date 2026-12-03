@@ -25,6 +25,7 @@ test('accepts and normalizes a valid experience draft', () => {
         milestone: null,
         templateKey: 'birthday-template-1',
         heroImagePath: 'creator-id/550e8400-e29b-41d4-a716-446655440000.jpg',
+        galleryImagePaths: [],
         heartfeltMessage: 'Happy birthday!',
         letterGreeting: null,
         letterSignoff: null,
@@ -53,6 +54,16 @@ test('accepts only the built-in tunes as background music', () => {
     assert.equal(validateExperienceDraft({ musicKey: '' }, { partial: true }), null);
     assert.match(validateExperienceDraft({ musicKey: 'some-copyrighted-song' }, { partial: true }), /supported musicKey/);
     assert.deepEqual(toExperienceDraftData({ musicKey: '' }, { partial: true }), { musicKey: '' });
+});
+
+test('accepts up to 6 distinct gallery photos', () => {
+    const paths = Array.from({ length: 6 }, (_, index) => `creator-id/photo-${index}.jpg`);
+    assert.equal(validateExperienceDraft({ galleryImagePaths: paths }, { partial: true }), null);
+    assert.deepEqual(toExperienceDraftData({ galleryImagePaths: paths }, { partial: true }), { galleryImagePaths: paths });
+    assert.match(validateExperienceDraft({ galleryImagePaths: [...paths, 'creator-id/photo-7.jpg'] }, { partial: true }), /no more than 6/);
+    assert.match(validateExperienceDraft({ galleryImagePaths: ['a.jpg', 'a.jpg'] }, { partial: true }), /only be added once/);
+    assert.match(validateExperienceDraft({ galleryImagePaths: 'a.jpg' }, { partial: true }), /must be a list/);
+    assert.match(validateExperienceDraft({ galleryImagePaths: [42] }, { partial: true }), /saved image/);
 });
 
 test('rejects unsupported values, unknown fields, and oversized text', () => {

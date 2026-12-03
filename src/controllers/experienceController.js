@@ -9,8 +9,32 @@ import {
 } from '../services/experienceImageStorage.js';
 
 function hasImagePathOwnedByAnotherUser(req) {
-    return req.body.heroImagePath
-        && !isExperienceImagePathOwnedBy(req.body.heroImagePath, req.auth.user.id);
+    const paths = [req.body.heroImagePath, ...(Array.isArray(req.body.galleryImagePaths) ? req.body.galleryImagePaths : [])];
+    return paths.some((path) => path && !isExperienceImagePathOwnedBy(path, req.auth.user.id));
+}
+
+/** Short-lived view links for the "Our moments" photos, in their saved order. */
+async function createGalleryImageUrls(paths, creatorId) {
+    if (!paths?.length) return [];
+    return Promise.all(paths.map((path) => {
+        if (!isExperienceImagePathOwnedBy(path, creatorId)) {
+            throw new Error('A saved gallery image path is invalid.');
+        }
+        return createExperienceImageSignedUrl(path);
+    }));
+}
+
+/** Best-effort removal of stored images that no saved experience points to any more. */
+async function deleteStoredImages(paths, creatorId, reason) {
+    if (!isExperienceImageStorageConfigured()) return;
+    for (const path of paths) {
+        if (!path || !isExperienceImagePathOwnedBy(path, creatorId)) continue;
+        try {
+            await deleteExperienceImageObject(path);
+        } catch (cleanupError) {
+            console.error(`Unable to remove ${reason} image:`, cleanupError);
+        }
+    }
 }
 
 async function expireElapsedExperiences(where) {
@@ -56,13 +80,11 @@ export async function createExperienceDraft(req, res) {
         });
         return res.status(201).json({ status: 'success', data: { experience } });
     } catch (error) {
-        if (req.body.heroImagePath && isExperienceImagePathOwnedBy(req.body.heroImagePath, req.auth.user.id)) {
-            try {
-                await deleteExperienceImageObject(req.body.heroImagePath);
-            } catch (cleanupError) {
-                console.error('Unable to remove the unreferenced experience image:', cleanupError);
-            }
-        }
+        await deleteStoredImages(
+            [req.body.heroImagePath, ...(req.body.galleryImagePaths ?? [])],
+            req.auth.user.id,
+            'the unreferenced experience'
+        );
         console.error('Unable to create experience draft:', error);
         return res.status(500).json({
             status: 'error',
@@ -114,17 +136,18 @@ export async function getExperienceDraft(req, res) {
             experience = { ...experience, status: 'EXPIRED' };
         }
 
-        if (!experience.heroImagePath) {
-            return res.status(200).json({ status: 'success', data: { experience } });
+        let heroImageUrl;
+        if (experience.heroImagePath) {
+            if (!isExperienceImagePathOwnedBy(experience.heroImagePath, req.auth.user.id)) {
+                throw new Error('The saved experience image path is invalid.');
+            }
+            heroImageUrl = await createExperienceImageSignedUrl(experience.heroImagePath);
         }
-        if (!isExperienceImagePathOwnedBy(experience.heroImagePath, req.auth.user.id)) {
-            throw new Error('The saved experience image path is invalid.');
-        }
+        const galleryImageUrls = await createGalleryImageUrls(experience.galleryImagePaths, req.auth.user.id);
 
-        const heroImageUrl = await createExperienceImageSignedUrl(experience.heroImagePath);
         return res.status(200).json({
             status: 'success',
-            data: { experience: { ...experience, heroImageUrl } },
+            data: { experience: { ...experience, ...(heroImageUrl ? { heroImageUrl } : {}), galleryImageUrls } },
         });
     } catch (error) {
         console.error('Unable to load experience draft:', error);
@@ -181,7 +204,7 @@ export async function deleteExperience(req, res) {
     try {
         const existing = await prisma.experience.findFirst({
             where: { id, creatorId },
-            select: { id: true, heroImagePath: true },
+            select: { id: true, heroImagePath: true, galleryImagePaths: true },
         });
 
         if (!existing) {
@@ -202,17 +225,11 @@ export async function deleteExperience(req, res) {
             });
         }
 
-        if (
-            existing.heroImagePath
-            && isExperienceImagePathOwnedBy(existing.heroImagePath, creatorId)
-            && isExperienceImageStorageConfigured()
-        ) {
-            try {
-                await deleteExperienceImageObject(existing.heroImagePath);
-            } catch (cleanupError) {
-                console.error('Unable to remove deleted experience image:', cleanupError);
-            }
-        }
+        await deleteStoredImages(
+            [existing.heroImagePath, ...(existing.galleryImagePaths ?? [])],
+            creatorId,
+            'deleted experience'
+        );
 
         return res.status(200).json({
             status: 'success',
@@ -362,6 +379,7 @@ export async function getSharedExperience(req, res) {
             heroImageUrl = await createExperienceImageSignedUrl(experience.heroImagePath);
         }
 
+        const galleryImageUrls = await createGalleryImageUrls(experience.galleryImagePaths, experience.creatorId);
         const firstOpenedAt = await recordFirstRecipientOpen(req, experience);
 
         const sharedExperience = {
@@ -371,6 +389,7 @@ export async function getSharedExperience(req, res) {
             milestone: experience.milestone,
             templateKey: experience.templateKey,
             ...(heroImageUrl ? { heroImageUrl } : {}),
+            galleryImageUrls,
             heartfeltMessage: experience.heartfeltMessage,
             letterGreeting: experience.letterGreeting,
             letterSignoff: experience.letterSignoff,

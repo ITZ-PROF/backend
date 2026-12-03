@@ -49,6 +49,8 @@ model Experience {
   milestone              String?
   templateKey            String           @default("birthday-template-1")
   heroImagePath          String?
+  // Up to 6 extra "Our moments" photos (storage paths, same bucket as the hero image).
+  galleryImagePaths      String[]         @default([])
   heartfeltMessage       String
   // Optional letter opening/closing; "{name}" is replaced with the recipient's name.
   letterGreeting         String?

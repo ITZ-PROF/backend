@@ -17,6 +17,20 @@ const FIELD_LIMITS = {
     paymentProvider: 20,
 };
 
+export const MAX_GALLERY_IMAGES = 6;
+const MAX_IMAGE_PATH_LENGTH = 255;
+
+function validateGalleryImagePaths(value) {
+    if (!Array.isArray(value)) return 'galleryImagePaths must be a list.';
+    if (value.length > MAX_GALLERY_IMAGES) return `Add no more than ${MAX_GALLERY_IMAGES} gallery photos.`;
+    for (const path of value) {
+        if (typeof path !== 'string' || !path.trim()) return 'Each gallery photo must be a saved image.';
+        if (path.length > MAX_IMAGE_PATH_LENGTH) return `Gallery image paths must be no more than ${MAX_IMAGE_PATH_LENGTH} characters.`;
+    }
+    if (new Set(value).size !== value.length) return 'Each gallery photo can only be added once.';
+    return null;
+}
+
 const ALLOWED_VALUES = {
     occasion: new Set(['birthday']),
     templateKey: new Set(['birthday-template-1']),
@@ -61,6 +75,11 @@ export function validateExperienceDraft(input, { partial = false } = {}) {
     }
 
     for (const field of fields) {
+        if (field === 'galleryImagePaths') {
+            const galleryError = validateGalleryImagePaths(input[field]);
+            if (galleryError) return galleryError;
+            continue;
+        }
         if (!Object.hasOwn(FIELD_LIMITS, field)) {
             return `The field "${field}" cannot be updated.`;
         }
@@ -100,6 +119,10 @@ export function toExperienceDraftData(input, { partial = false } = {}) {
                 : value;
     }
 
+    if (Object.hasOwn(input, 'galleryImagePaths')) {
+        values.galleryImagePaths = input.galleryImagePaths.map((path) => path.trim());
+    }
+
     if (partial) return values;
 
     return {
@@ -110,6 +133,7 @@ export function toExperienceDraftData(input, { partial = false } = {}) {
         milestone: null,
         templateKey: 'birthday-template-1',
         heroImagePath: null,
+        galleryImagePaths: [],
         heartfeltMessage: '',
         letterGreeting: null,
         letterSignoff: null,

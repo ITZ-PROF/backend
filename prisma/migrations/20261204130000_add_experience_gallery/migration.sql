@@ -1,0 +1,2 @@
+ALTER TABLE "Experience"
+ADD COLUMN "galleryImagePaths" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[];

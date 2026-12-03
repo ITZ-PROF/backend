@@ -86,6 +86,22 @@ test('rejects another creator’s uploaded image path', async () => {
     assert.equal(res.statusCode, 400);
 });
 
+test('rejects another creator’s image in the gallery', async () => {
+    const res = createResponse();
+    await createExperienceDraft({
+        body: {
+            ...draftPayload,
+            galleryImagePaths: [
+                'creator-id/550e8400-e29b-41d4-a716-446655440001.jpg',
+                'other-creator/550e8400-e29b-41d4-a716-446655440002.jpg',
+            ],
+        },
+        auth: { user: { id: 'creator-id' } },
+    }, res);
+
+    assert.equal(res.statusCode, 400);
+});
+
 test('lists only the authenticated creator’s drafts', async () => {
     let findManyArgs;
     let expiryArgs;
