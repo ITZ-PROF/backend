@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import jwt from 'jsonwebtoken';
 import { prisma } from '../config/db.js';
 import {
     addDashboardImageUrls,
@@ -231,7 +232,7 @@ test('public sharing returns active content without internal or payment data', a
     await withMockedPrismaMethod('findUnique', async (args) => {
         findUniqueArgs = args;
         return experience;
-    }, async () => {
+    }, () => withMockedPrismaMethod('updateMany', async () => ({ count: 1 }), async () => {
         const res = createResponse();
         await getSharedExperience({ params: { token: 'random-public-token' } }, res);
 
@@ -244,7 +245,103 @@ test('public sharing returns active content without internal or payment data', a
         assert.equal(res.body.data.experience.creatorId, undefined);
         assert.equal(res.body.data.experience.isPaymentSimulated, undefined);
         assert.equal(res.body.data.experience.shareToken, undefined);
+    }));
+});
+
+function sharedRequest({ headers = {}, cookies = {} } = {}) {
+    return {
+        params: { token: 'random-public-token' },
+        cookies,
+        get: (name) => headers[name.toLowerCase()],
+    };
+}
+
+const activeSharedExperience = {
+    id: 'internal-id',
+    creatorId: 'creator-id',
+    creatorName: 'Alex',
+    recipientName: 'Sam',
+    occasion: 'birthday',
+    templateKey: 'birthday-template-1',
+    heroImagePath: null,
+    heartfeltMessage: 'Happy birthday!',
+    quoteText: null,
+    selectedColor: 'purple',
+    themeMode: 'dark',
+    isPaymentSimulated: false,
+    status: 'ACTIVE',
+    firstOpenedAt: null,
+    createdAt: new Date('2026-11-24T00:00:00.000Z'),
+};
+
+test('records the first time the recipient opens a shared link', async () => {
+    let updateArgs;
+    await withMockedPrismaMethod('findUnique', async () => activeSharedExperience, () => withMockedPrismaMethod('updateMany', async (args) => {
+        updateArgs = args;
+        return { count: 1 };
+    }, async () => {
+        const res = createResponse();
+        await getSharedExperience(sharedRequest(), res);
+
+        assert.equal(res.statusCode, 200);
+        assert.deepEqual(updateArgs.where, { id: 'internal-id', firstOpenedAt: null });
+        assert.ok(res.body.data.experience.firstOpenedAt instanceof Date);
+    }));
+});
+
+test('keeps the original first-open date on later visits', async () => {
+    const firstOpenedAt = new Date('2026-12-01T08:00:00.000Z');
+    let updated = false;
+    await withMockedPrismaMethod('findUnique', async () => ({ ...activeSharedExperience, firstOpenedAt }), () => withMockedPrismaMethod('updateMany', async () => {
+        updated = true;
+        return { count: 0 };
+    }, async () => {
+        const res = createResponse();
+        await getSharedExperience(sharedRequest(), res);
+
+        assert.equal(updated, false);
+        assert.equal(res.body.data.experience.firstOpenedAt, firstOpenedAt);
+    }));
+});
+
+test('does not count the creator viewing their own link as the recipient opening it', async () => {
+    const previousSecret = process.env.JWT_SECRET;
+    process.env.JWT_SECRET = 'test-secret-for-share-open';
+    const creatorToken = jwt.sign({ sub: 'creator-id' }, process.env.JWT_SECRET, {
+        issuer: 'digital-love-experience-api',
+        audience: 'digital-love-experience-frontend',
+        jwtid: 'session-id',
     });
+    let updated = false;
+    try {
+        await withMockedPrismaMethod('findUnique', async () => activeSharedExperience, () => withMockedPrismaMethod('updateMany', async () => {
+            updated = true;
+            return { count: 1 };
+        }, async () => {
+            const res = createResponse();
+            await getSharedExperience(sharedRequest({ cookies: { jwt: creatorToken } }), res);
+
+            assert.equal(res.statusCode, 200);
+            assert.equal(updated, false);
+        }));
+    } finally {
+        process.env.JWT_SECRET = previousSecret;
+    }
+});
+
+test('does not count link-preview lookups as the recipient opening the gift', async () => {
+    let updated = false;
+    await withMockedPrismaMethod('findUnique', async () => activeSharedExperience, () => withMockedPrismaMethod('updateMany', async () => {
+        updated = true;
+        return { count: 1 };
+    }, async () => {
+        const res = createResponse();
+        await getSharedExperience(sharedRequest({ headers: { 'x-dle-link-preview': '1' } }), res);
+
+        assert.equal(res.statusCode, 200);
+        assert.equal(updated, false);
+        assert.equal(res.body.data.experience.firstOpenedAt, null);
+    }));
 });
 
 test('public sharing rejects drafts and simulated-payment records', async () => {

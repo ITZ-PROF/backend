@@ -1,4 +1,5 @@
 import { prisma } from '../config/db.js';
+import { verifyAuthToken } from '../config/auth.js';
 import { toExperienceDraftData, validateExperienceDraft } from '../utils/experienceValidation.js';
 import {
     createExperienceImageSignedUrl,
@@ -226,6 +227,48 @@ export async function deleteExperience(req, res) {
     }
 }
 
+/** Sent by the Cloudflare Worker when it looks up an experience to build a link preview. */
+export const LINK_PREVIEW_HEADER = 'x-dle-link-preview';
+
+function isCreatorRequest(req, creatorId) {
+    const token = req.cookies?.jwt;
+    if (!token) return false;
+    try {
+        return verifyAuthToken(token).sub === creatorId;
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * The letter is dated the day the recipient first opens the link. Link-preview lookups and
+ * the creator checking their own link don't count. The conditional update makes the first
+ * open win even if two requests race, and the date never changes afterwards.
+ */
+async function recordFirstRecipientOpen(req, experience) {
+    if (experience.firstOpenedAt) return experience.firstOpenedAt;
+    if (req.get?.(LINK_PREVIEW_HEADER) || isCreatorRequest(req, experience.creatorId)) return null;
+
+    const openedAt = new Date();
+    try {
+        const { count } = await prisma.experience.updateMany({
+            where: { id: experience.id, firstOpenedAt: null },
+            data: { firstOpenedAt: openedAt },
+        });
+        if (count === 1) return openedAt;
+        // Another request recorded the first open a moment earlier: use its date.
+        const stored = await prisma.experience.findUnique({
+            where: { id: experience.id },
+            select: { firstOpenedAt: true },
+        });
+        return stored?.firstOpenedAt ?? openedAt;
+    } catch (error) {
+        // Never block the gift from loading because the date couldn't be saved.
+        console.error('Unable to record the first open of a shared experience:', error);
+        return openedAt;
+    }
+}
+
 export async function getSharedExperience(req, res) {
     try {
         const experience = await prisma.experience.findUnique({
@@ -265,10 +308,13 @@ export async function getSharedExperience(req, res) {
             heroImageUrl = await createExperienceImageSignedUrl(experience.heroImagePath);
         }
 
+        const firstOpenedAt = await recordFirstRecipientOpen(req, experience);
+
         const sharedExperience = {
             creatorName: experience.creatorName,
             recipientName: experience.recipientName,
             occasion: experience.occasion,
+            milestone: experience.milestone,
             templateKey: experience.templateKey,
             ...(heroImageUrl ? { heroImageUrl } : {}),
             heartfeltMessage: experience.heartfeltMessage,
@@ -276,6 +322,8 @@ export async function getSharedExperience(req, res) {
             selectedColor: experience.selectedColor,
             themeMode: experience.themeMode,
             createdAt: experience.createdAt,
+            activatedAt: experience.activatedAt,
+            firstOpenedAt,
         };
         return res.status(200).json({
             status: 'success',

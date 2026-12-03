@@ -45,6 +45,8 @@ model Experience {
   recipientName          String
   recipientRelationship  String?
   occasion               String
+  // Optional milestone shown above the title, e.g. "Thirty years" -> "CELEBRATING THIRTY YEARS".
+  milestone              String?
   templateKey            String           @default("birthday-template-1")
   heroImagePath          String?
   heartfeltMessage       String
@@ -57,6 +59,10 @@ model Experience {
   shareToken             String?          @unique
   status                 ExperienceStatus @default(DRAFT)
   expiresAt              DateTime?
+  // When payment was confirmed and the experience went live.
+  activatedAt            DateTime?
+  // First time the recipient opened the shared link; the letter is dated from this.
+  firstOpenedAt          DateTime?
   createdAt              DateTime         @default(now())
   updatedAt              DateTime         @updatedAt
   creator                User             @relation(fields: [creatorId], references: [id], onDelete: Cascade)

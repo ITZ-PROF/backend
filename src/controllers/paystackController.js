@@ -200,6 +200,7 @@ async function activateVerifiedPayment(reference, verified) {
                 isPaymentSimulated: false,
                 shareToken: randomBytes(32).toString('base64url'),
                 expiresAt: new Date(paidAt.getTime() + EXPERIENCE_ACCESS_DURATION_MS),
+                activatedAt: paidAt,
             },
         });
         if (updateExperience.count !== 1) {

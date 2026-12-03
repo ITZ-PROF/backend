@@ -22,6 +22,7 @@ test('accepts and normalizes a valid experience draft', () => {
         recipientName: 'Sam',
         recipientRelationship: null,
         occasion: 'birthday',
+        milestone: null,
         templateKey: 'birthday-template-1',
         heroImagePath: 'creator-id/550e8400-e29b-41d4-a716-446655440000.jpg',
         heartfeltMessage: 'Happy birthday!',
@@ -31,6 +32,12 @@ test('accepts and normalizes a valid experience draft', () => {
         paymentPhone: '0241234567',
         paymentProvider: 'momo',
     });
+});
+
+test('accepts an optional milestone and rejects one that is too long', () => {
+    assert.equal(validateExperienceDraft({ milestone: 'Thirty years' }, { partial: true }), null);
+    assert.deepEqual(toExperienceDraftData({ milestone: '  Thirty years ' }, { partial: true }), { milestone: 'Thirty years' });
+    assert.match(validateExperienceDraft({ milestone: 'x'.repeat(61) }, { partial: true }), /milestone must be no more than 60/);
 });
 
 test('rejects unsupported values, unknown fields, and oversized text', () => {
