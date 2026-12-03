@@ -6,6 +6,7 @@ import {
     getExperienceDraft,
     getSharedExperience,
     listExperienceDrafts,
+    replyToSharedExperience,
     updateExperienceDraft,
 } from '../controllers/experienceController.js';
 import {
@@ -32,6 +33,15 @@ const publicShareLimiter = rateLimit({
     standardHeaders: true,
     legacyHeaders: false,
     message: { status: 'fail', message: 'Too many shared experience requests. Please try again later.' },
+});
+
+// A recipient sends one reply per gift (they can edit it), so a handful of writes is plenty.
+const replyLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 10,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { status: 'fail', message: 'Too many replies. Please try again later.' },
 });
 
 const parseExperienceImage = express.raw({
@@ -66,6 +76,7 @@ router.post(
 );
 router.delete('/images', requireTrustedOrigin, requireAuth, writeLimiter, deleteExperienceImage);
 router.get('/share/:token', publicShareLimiter, getSharedExperience);
+router.post('/share/:token/reply', requireTrustedOrigin, replyLimiter, replyToSharedExperience);
 router.post('/', requireTrustedOrigin, requireAuth, writeLimiter, createExperienceDraft);
 router.get('/:id', requireAuth, getExperienceDraft);
 router.patch('/:id', requireTrustedOrigin, requireAuth, writeLimiter, updateExperienceDraft);

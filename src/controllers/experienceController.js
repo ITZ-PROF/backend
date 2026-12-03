@@ -269,6 +269,60 @@ async function recordFirstRecipientOpen(req, experience) {
     }
 }
 
+export const MAX_REPLY_MESSAGE_LENGTH = 280;
+
+function isShareable(experience) {
+    return Boolean(experience)
+        && experience.status === 'ACTIVE'
+        && !experience.isPaymentSimulated
+        && !(experience.expiresAt && experience.expiresAt <= new Date());
+}
+
+function toRecipientReply(experience) {
+    return experience.recipientReplyAt
+        ? { message: experience.recipientReplyMessage, repliedAt: experience.recipientReplyAt }
+        : null;
+}
+
+/** The recipient sends (or edits) their one heart + optional thank-you note for a gift. */
+export async function replyToSharedExperience(req, res) {
+    const rawMessage = req.body?.message ?? '';
+    if (typeof rawMessage !== 'string') {
+        return res.status(400).json({ status: 'fail', message: 'The message must be text.' });
+    }
+    const message = rawMessage.trim();
+    if (message.length > MAX_REPLY_MESSAGE_LENGTH) {
+        return res.status(400).json({
+            status: 'fail',
+            message: `Keep your message under ${MAX_REPLY_MESSAGE_LENGTH} characters.`,
+        });
+    }
+
+    try {
+        const experience = await prisma.experience.findUnique({
+            where: { shareToken: req.params.token },
+        });
+        if (!isShareable(experience)) {
+            return res.status(404).json({ status: 'fail', message: 'This shared experience could not be found.' });
+        }
+        if (isCreatorRequest(req, experience.creatorId)) {
+            return res.status(403).json({ status: 'fail', message: 'Only the recipient can reply to this gift.' });
+        }
+
+        const updated = await prisma.experience.update({
+            where: { id: experience.id },
+            data: { recipientReplyAt: new Date(), recipientReplyMessage: message || null },
+        });
+        return res.status(200).json({ status: 'success', data: { reply: toRecipientReply(updated) } });
+    } catch (error) {
+        console.error('Unable to save a reply to a shared experience:', error);
+        return res.status(500).json({
+            status: 'error',
+            message: 'We could not send your reply right now. Please try again.',
+        });
+    }
+}
+
 export async function getSharedExperience(req, res) {
     try {
         const experience = await prisma.experience.findUnique({
@@ -326,6 +380,7 @@ export async function getSharedExperience(req, res) {
             createdAt: experience.createdAt,
             activatedAt: experience.activatedAt,
             firstOpenedAt,
+            recipientReply: toRecipientReply(experience),
         };
         return res.status(200).json({
             status: 'success',

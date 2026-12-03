@@ -277,6 +277,34 @@ const openApiSpec = {
                 },
             },
         },
+        '/experiences/share/{token}/reply': {
+            post: {
+                tags: ['Experiences'],
+                summary: "Send (or edit) the recipient's heart and optional thank-you note",
+                description: 'One reply per gift; sending again replaces it. The creator cannot reply to their own gift. Rate limited to 10 requests per 15 minutes.',
+                parameters: [{
+                    name: 'token',
+                    in: 'path',
+                    required: true,
+                    schema: { type: 'string' },
+                }],
+                requestBody: {
+                    required: false,
+                    content: {
+                        'application/json': {
+                            schema: {
+                                type: 'object',
+                                properties: { message: { type: 'string', maxLength: 280 } },
+                            },
+                        },
+                    },
+                },
+                responses: {
+                    200: { description: 'The saved reply.' },
+                    ...errorResponses,
+                },
+            },
+        },
         '/experiences/{id}': {
             parameters: [{
                 name: 'id',
@@ -558,6 +586,7 @@ const openApiSpec = {
                     expiresAt: { type: 'string', format: 'date-time', nullable: true },
                     activatedAt: { type: 'string', format: 'date-time', nullable: true },
                     firstOpenedAt: { type: 'string', format: 'date-time', nullable: true, description: 'First time the recipient opened the shared link.' },
+                    recipientReply: { type: 'object', nullable: true, properties: { message: { type: 'string', nullable: true }, repliedAt: { type: 'string', format: 'date-time' } } },
                     createdAt: { type: 'string', format: 'date-time' },
                     updatedAt: { type: 'string', format: 'date-time' },
                 },

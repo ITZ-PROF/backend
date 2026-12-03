@@ -66,6 +66,9 @@ model Experience {
   activatedAt            DateTime?
   // First time the recipient opened the shared link; the letter is dated from this.
   firstOpenedAt          DateTime?
+  // The recipient's one reply: a heart, with an optional short thank-you note.
+  recipientReplyAt       DateTime?
+  recipientReplyMessage  String?
   createdAt              DateTime         @default(now())
   updatedAt              DateTime         @updatedAt
   creator                User             @relation(fields: [creatorId], references: [id], onDelete: Cascade)

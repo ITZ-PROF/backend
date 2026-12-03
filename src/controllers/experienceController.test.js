@@ -9,6 +9,7 @@ import {
     getExperienceDraft,
     getSharedExperience,
     listExperienceDrafts,
+    replyToSharedExperience,
     updateExperienceDraft,
 } from './experienceController.js';
 
@@ -419,4 +420,60 @@ test('returns 404 when deleting an unowned or missing experience', async () => {
 
         assert.equal(res.statusCode, 404);
     });
+});
+
+function replyRequest(body, options) {
+    return { ...sharedRequest(options), body };
+}
+
+test('lets the recipient send a heart with an optional thank-you note', async () => {
+    let updateArgs;
+    await withMockedPrismaMethod('findUnique', async () => activeSharedExperience, () => withMockedPrismaMethod('update', async (args) => {
+        updateArgs = args;
+        return { ...activeSharedExperience, ...args.data };
+    }, async () => {
+        const res = createResponse();
+        await replyToSharedExperience(replyRequest({ message: '  Thank you, I love it!  ' }), res);
+
+        assert.equal(res.statusCode, 200);
+        assert.equal(updateArgs.where.id, 'internal-id');
+        assert.equal(updateArgs.data.recipientReplyMessage, 'Thank you, I love it!');
+        assert.ok(updateArgs.data.recipientReplyAt instanceof Date);
+        assert.equal(res.body.data.reply.message, 'Thank you, I love it!');
+    }));
+});
+
+test('a heart without a note is a valid reply', async () => {
+    let updateArgs;
+    await withMockedPrismaMethod('findUnique', async () => activeSharedExperience, () => withMockedPrismaMethod('update', async (args) => {
+        updateArgs = args;
+        return { ...activeSharedExperience, ...args.data };
+    }, async () => {
+        const res = createResponse();
+        await replyToSharedExperience(replyRequest({}), res);
+
+        assert.equal(res.statusCode, 200);
+        assert.equal(updateArgs.data.recipientReplyMessage, null);
+    }));
+});
+
+test('rejects reply notes that are too long or not text', async () => {
+    for (const body of [{ message: 'x'.repeat(281) }, { message: 42 }]) {
+        const res = createResponse();
+        await replyToSharedExperience(replyRequest(body), res);
+        assert.equal(res.statusCode, 400);
+    }
+});
+
+test('does not accept replies to drafts or expired gifts', async () => {
+    for (const experience of [
+        { ...activeSharedExperience, status: 'DRAFT' },
+        { ...activeSharedExperience, expiresAt: new Date('2020-01-01T00:00:00.000Z') },
+    ]) {
+        await withMockedPrismaMethod('findUnique', async () => experience, async () => {
+            const res = createResponse();
+            await replyToSharedExperience(replyRequest({ message: 'Hi' }), res);
+            assert.equal(res.statusCode, 404);
+        });
+    }
 });
