@@ -401,6 +401,8 @@ export async function getSharedExperience(req, res) {
             activatedAt: experience.activatedAt,
             firstOpenedAt,
             recipientReply: toRecipientReply(experience),
+            // Lets the page skip the recipient-only "Make A Wish" reveal when the creator checks their link.
+            viewerIsCreator: isCreatorRequest(req, experience.creatorId),
         };
         return res.status(200).json({
             status: 'success',

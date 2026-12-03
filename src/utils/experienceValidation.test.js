@@ -49,8 +49,8 @@ test('accepts an optional letter greeting and sign-off up to 80 characters', () 
     assert.match(validateExperienceDraft({ letterSignoff: 'x'.repeat(81) }, { partial: true }), /letterSignoff must be no more than 80/);
 });
 
-test('accepts only the built-in tunes as background music', () => {
-    assert.equal(validateExperienceDraft({ musicKey: 'happy-birthday' }, { partial: true }), null);
+test('records background music as on (the occasion) or off', () => {
+    assert.equal(validateExperienceDraft({ musicKey: 'birthday' }, { partial: true }), null);
     assert.equal(validateExperienceDraft({ musicKey: '' }, { partial: true }), null);
     assert.match(validateExperienceDraft({ musicKey: 'some-copyrighted-song' }, { partial: true }), /supported musicKey/);
     assert.deepEqual(toExperienceDraftData({ musicKey: '' }, { partial: true }), { musicKey: '' });

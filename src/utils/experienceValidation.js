@@ -36,7 +36,8 @@ const ALLOWED_VALUES = {
     templateKey: new Set(['birthday-template-1']),
     selectedColor: new Set(['purple', 'green', 'olive']),
     themeMode: new Set(['dark', 'light']),
-    musicKey: new Set(['', 'happy-birthday', 'music-box', 'celebration', 'lullaby']),
+    // The frontend picks the track from the occasion; this only records music on (the occasion) or off ('').
+    musicKey: new Set(['', 'birthday']),
     paymentProvider: new Set(['', 'momo', 'telecel', 'card']),
 };
 

@@ -56,7 +56,7 @@ model Experience {
   letterGreeting         String?
   letterSignoff          String?
   quoteText              String?
-  // Background tune generated in the browser (no audio files); null = no music.
+  // Background music on/off: the occasion (track picked by the frontend) or null for none.
   musicKey               String?
   selectedColor          String           @default("purple")
   themeMode              String           @default("dark")

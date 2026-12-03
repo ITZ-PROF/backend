@@ -302,6 +302,7 @@ test('records the first time the recipient opens a shared link', async () => {
 
         assert.equal(res.statusCode, 200);
         assert.deepEqual(updateArgs.where, { id: 'internal-id', firstOpenedAt: null });
+        assert.equal(res.body.data.experience.viewerIsCreator, false);
         assert.ok(res.body.data.experience.firstOpenedAt instanceof Date);
     }));
 });
@@ -340,6 +341,7 @@ test('does not count the creator viewing their own link as the recipient opening
 
             assert.equal(res.statusCode, 200);
             assert.equal(updated, false);
+            assert.equal(res.body.data.experience.viewerIsCreator, true);
         }));
     } finally {
         process.env.JWT_SECRET = previousSecret;
