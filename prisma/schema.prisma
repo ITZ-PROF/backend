@@ -54,6 +54,8 @@ model Experience {
   letterGreeting         String?
   letterSignoff          String?
   quoteText              String?
+  // Background tune generated in the browser (no audio files); null = no music.
+  musicKey               String?
   selectedColor          String           @default("purple")
   themeMode              String           @default("dark")
   paymentPhone           String?

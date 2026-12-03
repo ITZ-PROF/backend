@@ -10,6 +10,7 @@ const FIELD_LIMITS = {
     letterGreeting: 80,
     letterSignoff: 80,
     quoteText: 1000,
+    musicKey: 32,
     selectedColor: 20,
     themeMode: 20,
     paymentPhone: 32,
@@ -21,6 +22,7 @@ const ALLOWED_VALUES = {
     templateKey: new Set(['birthday-template-1']),
     selectedColor: new Set(['purple', 'green', 'olive']),
     themeMode: new Set(['dark', 'light']),
+    musicKey: new Set(['', 'happy-birthday', 'music-box', 'celebration', 'lullaby']),
     paymentProvider: new Set(['', 'momo', 'telecel', 'card']),
 };
 
@@ -91,7 +93,7 @@ export function toExperienceDraftData(input, { partial = false } = {}) {
         if (!Object.hasOwn(input, field)) continue;
         const value = input[field].trim();
         values[field] = field === 'occasion' || field === 'templateKey' || field === 'selectedColor'
-            || field === 'themeMode' || field === 'paymentProvider'
+            || field === 'themeMode' || field === 'paymentProvider' || field === 'musicKey'
             ? value.toLowerCase()
             : field === 'paymentPhone' && value
                 ? normalizeGhanaMobileNumber(value)
@@ -112,6 +114,7 @@ export function toExperienceDraftData(input, { partial = false } = {}) {
         letterGreeting: null,
         letterSignoff: null,
         quoteText: null,
+        musicKey: null,
         selectedColor: 'purple',
         themeMode: 'dark',
         paymentPhone: null,
@@ -123,6 +126,7 @@ export function toExperienceDraftData(input, { partial = false } = {}) {
         letterSignoff: values.letterSignoff || null,
         recipientRelationship: values.recipientRelationship || null,
         quoteText: values.quoteText || null,
+        musicKey: values.musicKey || null,
         paymentPhone: values.paymentPhone || null,
         paymentProvider: values.paymentProvider || null,
     };

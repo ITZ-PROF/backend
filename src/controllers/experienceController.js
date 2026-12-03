@@ -375,6 +375,7 @@ export async function getSharedExperience(req, res) {
             letterGreeting: experience.letterGreeting,
             letterSignoff: experience.letterSignoff,
             quoteText: experience.quoteText,
+            musicKey: experience.musicKey,
             selectedColor: experience.selectedColor,
             themeMode: experience.themeMode,
             createdAt: experience.createdAt,

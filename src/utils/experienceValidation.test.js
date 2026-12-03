@@ -29,6 +29,7 @@ test('accepts and normalizes a valid experience draft', () => {
         letterGreeting: null,
         letterSignoff: null,
         quoteText: null,
+        musicKey: null,
         selectedColor: 'green',
         themeMode: 'dark',
         paymentPhone: '0241234567',
@@ -45,6 +46,13 @@ test('accepts an optional milestone and rejects one that is too long', () => {
 test('accepts an optional letter greeting and sign-off up to 80 characters', () => {
     assert.equal(validateExperienceDraft({ letterGreeting: 'My dearest {name},', letterSignoff: 'Forever yours,' }, { partial: true }), null);
     assert.match(validateExperienceDraft({ letterSignoff: 'x'.repeat(81) }, { partial: true }), /letterSignoff must be no more than 80/);
+});
+
+test('accepts only the built-in tunes as background music', () => {
+    assert.equal(validateExperienceDraft({ musicKey: 'happy-birthday' }, { partial: true }), null);
+    assert.equal(validateExperienceDraft({ musicKey: '' }, { partial: true }), null);
+    assert.match(validateExperienceDraft({ musicKey: 'some-copyrighted-song' }, { partial: true }), /supported musicKey/);
+    assert.deepEqual(toExperienceDraftData({ musicKey: '' }, { partial: true }), { musicKey: '' });
 });
 
 test('rejects unsupported values, unknown fields, and oversized text', () => {
