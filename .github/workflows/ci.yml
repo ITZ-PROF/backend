@@ -1,0 +1,85 @@
+name: CI
+
+# Every change goes feature branch -> staging -> main through pull requests.
+# - Pull requests and pushes to staging/main: validate the Prisma schema and run the tests.
+# - Pushes to main (after tests pass): apply pending migrations to the production database.
+#   Render's auto-deploy is set to "After CI checks pass", so the new code only goes live
+#   once the migrations it needs are in place.
+
+on:
+  pull_request:
+    branches: [main, staging]
+  push:
+    branches: [main, staging]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  # Superseded pull request runs can stop; runs on main must finish (they migrate production).
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # Placeholder only: the tests mock every query, but src/config/db.js requires the
+      # variable to be set. Nothing connects to it.
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Validate Prisma schema
+        run: npx prisma validate --config prisma7.config.ts
+
+      - name: Generate Prisma client
+        run: npx prisma generate --config prisma7.config.ts
+
+      - name: Run tests
+        run: npm test
+
+  migrate:
+    name: Migrate production database
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Holds the DATABASE_URL secret. Add required reviewers to this environment in GitHub
+    # if you want to approve each production migration by hand.
+    environment: production
+    concurrency:
+      group: migrate-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Check the database secret is configured
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::Add DATABASE_URL to the 'production' environment secrets in GitHub."
+            exit 1
+          fi
+
+      - name: Apply pending migrations
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: npx prisma migrate deploy --config prisma7.config.ts
