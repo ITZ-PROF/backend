@@ -21,6 +21,10 @@ const trustProxyHops = Number(process.env.TRUST_PROXY_HOPS) || 0;
 
 if (trustProxyHops > 0) app.set('trust proxy', trustProxyHops);
 
+if (process.env.NODE_ENV === 'production' && !process.env.PROXY_SHARED_SECRET) {
+    console.warn('PROXY_SHARED_SECRET is not set: rate limits will treat every visitor behind the Cloudflare Worker as one.');
+}
+
 app.use(helmet());
 app.use(cors({
     origin: (origin, callback) => callback(null, !origin || allowedOrigins.includes(origin)),
