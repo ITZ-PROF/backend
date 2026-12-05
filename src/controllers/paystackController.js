@@ -295,6 +295,8 @@ export async function initializeExperiencePayment(req, res) {
             return res.status(error.statusCode).json({ status: 'fail', message: error.message });
         }
         if (error instanceof PaystackConfigurationError) {
+            // The message names the missing or invalid setting (never its value).
+            console.error('Paystack configuration error:', error.message);
             return res.status(503).json({
                 status: 'error',
                 message: 'Paystack is not configured yet. Please contact support.',
@@ -333,6 +335,8 @@ export async function verifyPaystackCallback(req, res) {
             return res.status(error.statusCode).json({ status: 'fail', message: error.message });
         }
         if (error instanceof PaystackConfigurationError) {
+            // The message names the missing or invalid setting (never its value).
+            console.error('Paystack configuration error:', error.message);
             return res.status(503).json({
                 status: 'error',
                 message: 'Paystack verification is not configured yet. Please contact support.',
@@ -355,6 +359,8 @@ export async function handlePaystackWebhook(req, res) {
         event = JSON.parse(req.body.toString('utf8'));
     } catch (error) {
         if (error instanceof PaystackConfigurationError) {
+            // The message names the missing or invalid setting (never its value).
+            console.error('Paystack configuration error:', error.message);
             return res.status(503).json({ status: 'error', message: 'Paystack is not configured.' });
         }
         return res.status(400).json({ status: 'fail', message: 'Invalid Paystack webhook payload.' });
@@ -392,6 +398,8 @@ export async function handlePaystackWebhook(req, res) {
         return res.status(200).json({ status: 'success' });
     } catch (error) {
         if (error instanceof PaystackConfigurationError) {
+            // The message names the missing or invalid setting (never its value).
+            console.error('Paystack configuration error:', error.message);
             return res.status(503).json({ status: 'error', message: 'Paystack is not configured.' });
         }
         console.error('Unable to process Paystack webhook:', error);
