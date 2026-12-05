@@ -15,33 +15,28 @@ import {
 } from '../controllers/experienceImageController.js';
 import { requireAuth } from '../middleware/authMiddleware.js';
 import { requireTrustedOrigin } from '../middleware/requireTrustedOrigin.js';
+import { createRateLimiter } from '../middleware/rateLimit.js';
 import { EXPERIENCE_IMAGE_MAX_BYTES } from '../services/experienceImageStorage.js';
 
 const router = express.Router();
 
-const writeLimiter = rateLimit({
+const writeLimiter = createRateLimiter({
     windowMs: 15 * 60 * 1000,
     limit: 30,
-    standardHeaders: true,
-    legacyHeaders: false,
-    message: { status: 'fail', message: 'Too many experience changes. Please try again later.' },
+    message: 'Too many experience changes. Please try again later.',
 });
 
-const publicShareLimiter = rateLimit({
+const publicShareLimiter = createRateLimiter({
     windowMs: 15 * 60 * 1000,
     limit: 120,
-    standardHeaders: true,
-    legacyHeaders: false,
-    message: { status: 'fail', message: 'Too many shared experience requests. Please try again later.' },
+    message: 'Too many shared experience requests. Please try again later.',
 });
 
 // A recipient sends one reply per gift (they can edit it), so a handful of writes is plenty.
-const replyLimiter = rateLimit({
+const replyLimiter = createRateLimiter({
     windowMs: 15 * 60 * 1000,
     limit: 10,
-    standardHeaders: true,
-    legacyHeaders: false,
-    message: { status: 'fail', message: 'Too many replies. Please try again later.' },
+    message: 'Too many replies. Please try again later.',
 });
 
 const parseExperienceImage = express.raw({

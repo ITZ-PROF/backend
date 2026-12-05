@@ -12,31 +12,26 @@ import {
 } from '../controllers/authController.js';
 import { requireAuth } from '../middleware/authMiddleware.js';
 import { requireTrustedOrigin } from '../middleware/requireTrustedOrigin.js';
+import { createRateLimiter } from '../middleware/rateLimit.js';
 
 const router = express.Router();
 
-const loginLimiter = rateLimit({
+const loginLimiter = createRateLimiter({
     windowMs: 15 * 60 * 1000,
     limit: 8,
-    standardHeaders: true,
-    legacyHeaders: false,
-    message: { status: 'fail', message: 'Too many sign-in attempts. Please try again later.' },
+    message: 'Too many sign-in attempts. Please try again later.',
 });
 
-const signupLimiter = rateLimit({
+const signupLimiter = createRateLimiter({
     windowMs: 60 * 60 * 1000,
     limit: 5,
-    standardHeaders: true,
-    legacyHeaders: false,
-    message: { status: 'fail', message: 'Too many account requests. Please try again later.' },
+    message: 'Too many account requests. Please try again later.',
 });
 
-const recoveryLimiter = rateLimit({
+const recoveryLimiter = createRateLimiter({
     windowMs: 60 * 60 * 1000,
     limit: 5,
-    standardHeaders: true,
-    legacyHeaders: false,
-    message: { status: 'fail', message: 'Too many recovery requests. Please try again later.' },
+    message: 'Too many recovery requests. Please try again later.',
 });
 
 router.post('/register', requireTrustedOrigin, signupLimiter, registerUser);

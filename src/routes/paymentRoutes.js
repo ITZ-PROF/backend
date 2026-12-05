@@ -6,15 +6,14 @@ import {
 } from '../controllers/paystackController.js';
 import { requireAuth } from '../middleware/authMiddleware.js';
 import { requireTrustedOrigin } from '../middleware/requireTrustedOrigin.js';
+import { createRateLimiter } from '../middleware/rateLimit.js';
 
 const router = express.Router();
 
-const paymentLimiter = rateLimit({
+const paymentLimiter = createRateLimiter({
     windowMs: 15 * 60 * 1000,
     limit: 10,
-    standardHeaders: true,
-    legacyHeaders: false,
-    message: { status: 'fail', message: 'Too many payment requests. Please try again later.' },
+    message: 'Too many payment requests. Please try again later.',
 });
 
 router.post(
