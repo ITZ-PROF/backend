@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { getAllowedOrigins } from '../config/auth.js';
+import { getTrustedOrigin } from '../config/auth.js';
 
 const PAYSTACK_API_URL = 'https://api.paystack.co';
 /** Frontend route that finishes checkout (DLE/src/App.tsx). */
@@ -46,19 +46,9 @@ export function parseGhsAmountToPesewas(value) {
  * CORS origins, so Paystack sends the user back to the same site (prod or staging)
  * where their session cookie lives.
  */
-function getTrustedRequestOrigin(requestOrigin) {
-    if (!requestOrigin) return null;
-    try {
-        const origin = new URL(requestOrigin).origin;
-        return getAllowedOrigins().includes(origin) ? origin : null;
-    } catch {
-        return null;
-    }
-}
-
 export function getPaystackCheckoutConfig(requestOrigin) {
     getSecretKey();
-    const trustedOrigin = getTrustedRequestOrigin(requestOrigin);
+    const trustedOrigin = getTrustedOrigin(requestOrigin);
     const callbackUrl = trustedOrigin
         ? `${trustedOrigin}${PAYMENT_CALLBACK_PATH}`
         : process.env.PAYSTACK_CALLBACK_URL;

@@ -8,14 +8,14 @@ export class EmailDeliveryError extends Error {
     }
 }
 
-function verificationUrl(token) {
-    const url = new URL('/verify-email', getFrontendUrl());
+function verificationUrl(token, requestOrigin) {
+    const url = new URL('/verify-email', getFrontendUrl(requestOrigin));
     url.hash = new URLSearchParams({ token }).toString();
     return url.toString();
 }
 
-function passwordResetUrl(token) {
-    const url = new URL('/reset-password', getFrontendUrl());
+function passwordResetUrl(token, requestOrigin) {
+    const url = new URL('/reset-password', getFrontendUrl(requestOrigin));
     url.hash = new URLSearchParams({ token }).toString();
     return url.toString();
 }
@@ -40,8 +40,8 @@ async function sendEmail({ to, subject, html, text }) {
     }
 }
 
-export async function sendVerificationEmail(email, token) {
-    const link = verificationUrl(token);
+export async function sendVerificationEmail(email, token, requestOrigin) {
+    const link = verificationUrl(token, requestOrigin);
     await sendEmail({
         to: email,
         subject: 'Verify your Digital Love Experience account',
@@ -50,8 +50,8 @@ export async function sendVerificationEmail(email, token) {
     });
 }
 
-export async function sendPasswordResetEmail(email, token) {
-    const link = passwordResetUrl(token);
+export async function sendPasswordResetEmail(email, token, requestOrigin) {
+    const link = passwordResetUrl(token, requestOrigin);
     await sendEmail({
         to: email,
         subject: 'Reset your Digital Love Experience password',

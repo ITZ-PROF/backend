@@ -24,7 +24,7 @@ const publicUser = (user) => ({
     emailVerifiedAt: user.emailVerifiedAt,
 });
 
-async function issueEmailVerification(user) {
+async function issueEmailVerification(user, requestOrigin) {
     const token = createOpaqueToken();
     await prisma.user.update({
         where: { id: user.id },
@@ -33,10 +33,10 @@ async function issueEmailVerification(user) {
             emailVerificationTokenExpiresAt: new Date(Date.now() + EMAIL_VERIFICATION_TTL_MS),
         },
     });
-    await sendVerificationEmail(user.email, token);
+    await sendVerificationEmail(user.email, token, requestOrigin);
 }
 
-async function issuePasswordReset(user) {
+async function issuePasswordReset(user, requestOrigin) {
     const token = createOpaqueToken();
     await prisma.user.update({
         where: { id: user.id },
@@ -45,7 +45,7 @@ async function issuePasswordReset(user) {
             passwordResetTokenExpiresAt: new Date(Date.now() + PASSWORD_RESET_TTL_MS),
         },
     });
-    await sendPasswordResetEmail(user.email, token);
+    await sendPasswordResetEmail(user.email, token, requestOrigin);
 }
 
 async function findUserByEmail(email) {
@@ -75,7 +75,7 @@ export const registerUser = async (req, res) => {
         if (existingUser) {
             if (!existingUser.emailVerifiedAt) {
                 try {
-                    await issueEmailVerification(existingUser);
+                    await issueEmailVerification(existingUser, req.get?.('origin'));
                 } catch (error) {
                     if (error instanceof EmailDeliveryError) {
                         console.error('Unable to deliver verification email:', error.message);
@@ -96,7 +96,7 @@ export const registerUser = async (req, res) => {
         });
 
         try {
-            await issueEmailVerification(user);
+            await issueEmailVerification(user, req.get?.('origin'));
         } catch (error) {
             if (error instanceof EmailDeliveryError) {
                 console.error('Unable to deliver verification email:', error.message);
@@ -163,7 +163,7 @@ export const resendVerificationEmail = async (req, res) => {
     try {
         const user = await findUserByEmail(inputEmail);
         if (user && !user.emailVerifiedAt) {
-            await issueEmailVerification(user);
+            await issueEmailVerification(user, req.get?.('origin'));
         }
         return res.status(202).json({ status: 'success', message: GENERIC_REGISTRATION_MESSAGE });
     } catch (error) {
@@ -252,7 +252,7 @@ export const requestPasswordReset = async (req, res) => {
     try {
         const user = await findUserByEmail(inputEmail);
         if (user?.emailVerifiedAt) {
-            await issuePasswordReset(user);
+            await issuePasswordReset(user, req.get?.('origin'));
         }
         return res.status(202).json({ status: 'success', message: GENERIC_RESET_MESSAGE });
     } catch (error) {

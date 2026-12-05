@@ -15,8 +15,23 @@ export function getAllowedOrigins() {
     return [...new Set(origins.map((origin) => new URL(origin).origin))];
 }
 
-export function getFrontendUrl() {
-    return new URL(process.env.FRONTEND_URL || 'http://localhost:3000').origin;
+/** The request's Origin, but only when it is one of the allowed frontend origins. */
+export function getTrustedOrigin(requestOrigin) {
+    if (!requestOrigin) return null;
+    try {
+        const origin = new URL(requestOrigin).origin;
+        return getAllowedOrigins().includes(origin) ? origin : null;
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * Where links sent to users should point. Links follow the trusted site the request came from
+ * (production, staging or a tunnel), so one backend serves them all; FRONTEND_URL is the fallback.
+ */
+export function getFrontendUrl(requestOrigin) {
+    return getTrustedOrigin(requestOrigin) ?? new URL(process.env.FRONTEND_URL || 'http://localhost:3000').origin;
 }
 
 export function validateAuthConfiguration() {
