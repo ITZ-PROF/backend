@@ -99,3 +99,9 @@ test('supports partial updates but rejects empty patches', () => {
         quoteText: 'A favorite quote',
     });
 });
+
+test('accepts every birthday template key', () => {
+    for (const templateKey of ['birthday-template-1', 'birthday-elegant', 'birthday-romantic', 'birthday-memory-book']) {
+        assert.equal(validateExperienceDraft({ templateKey }, { partial: true }), null, templateKey);
+    }
+});

@@ -33,7 +33,8 @@ function validateGalleryImagePaths(value) {
 
 const ALLOWED_VALUES = {
     occasion: new Set(['birthday']),
-    templateKey: new Set(['birthday-template-1']),
+    // Must match DLE/src/components/templates/birthdayTemplateKeys.ts.
+    templateKey: new Set(['birthday-template-1', 'birthday-elegant', 'birthday-romantic', 'birthday-memory-book']),
     selectedColor: new Set(['purple', 'green', 'olive']),
     themeMode: new Set(['dark', 'light']),
     // The frontend picks the track from the occasion; this only records music on (the occasion) or off ('').
