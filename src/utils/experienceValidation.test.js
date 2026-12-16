@@ -105,3 +105,29 @@ test('accepts every birthday template key', () => {
         assert.equal(validateExperienceDraft({ templateKey }, { partial: true }), null, templateKey);
     }
 });
+
+test('accepts Christmas with its own templates and rejects mismatched pairs', () => {
+    const christmas = {
+        creatorName: 'Kojo',
+        recipientName: 'Ama',
+        occasion: 'Christmas',
+        templateKey: 'christmas-letter',
+        heartfeltMessage: 'Merry Christmas!',
+        paymentProvider: 'card',
+    };
+    assert.equal(validateExperienceDraft(christmas), null);
+    for (const templateKey of ['christmas-letter', 'christmas-elegant', 'christmas-romantic', 'christmas-memory-book']) {
+        assert.equal(validateExperienceDraft({ ...christmas, templateKey }), null, templateKey);
+    }
+    assert.match(
+        validateExperienceDraft({ ...christmas, templateKey: 'birthday-elegant' }),
+        /template for this occasion/i
+    );
+    assert.match(
+        validateExperienceDraft({ ...christmas, occasion: 'birthday', templateKey: 'christmas-letter' }),
+        /template for this occasion/i
+    );
+    // Christmas has no music track yet, so music can only be off.
+    assert.match(validateExperienceDraft({ musicKey: 'christmas' }, { partial: true }), /supported musicKey/i);
+    assert.equal(toExperienceDraftData(christmas).occasion, 'christmas');
+});

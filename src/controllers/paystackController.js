@@ -12,9 +12,11 @@ const EXPERIENCE_ACCESS_DAYS = 15;
 const EXPERIENCE_ACCESS_DURATION_MS = EXPERIENCE_ACCESS_DAYS * 24 * 60 * 60 * 1000;
 
 class PaymentFlowError extends Error {
-    constructor(statusCode, message) {
+    /** `code` lets the app react to a specific case without matching on the message. */
+    constructor(statusCode, message, code) {
         super(message);
         this.statusCode = statusCode;
+        this.code = code;
     }
 }
 
@@ -77,7 +79,7 @@ async function reservePaymentAttempt({ experienceId, creatorId, amount, currency
             canStartAttempt = true;
         }
         if (experience.status === 'ACTIVE' && !experience.isPaymentSimulated) {
-            throw new PaymentFlowError(409, 'This experience has already been paid for.');
+            throw new PaymentFlowError(409, 'This experience has already been paid for.', 'EXPERIENCE_ALREADY_PAID');
         }
         if (experience.status === 'PENDING_PAYMENT') {
             const existingAttempt = await transaction.paymentTransaction.findFirst({
@@ -292,7 +294,11 @@ export async function initializeExperiencePayment(req, res) {
             }
         }
         if (error instanceof PaymentFlowError) {
-            return res.status(error.statusCode).json({ status: 'fail', message: error.message });
+            return res.status(error.statusCode).json({
+                status: 'fail',
+                message: error.message,
+                ...(error.code ? { code: error.code } : {}),
+            });
         }
         if (error instanceof PaystackConfigurationError) {
             // The message names the missing or invalid setting (never its value).
@@ -332,7 +338,11 @@ export async function verifyPaystackCallback(req, res) {
         return res.status(200).json({ status: 'success', data: { paymentStatus } });
     } catch (error) {
         if (error instanceof PaymentFlowError) {
-            return res.status(error.statusCode).json({ status: 'fail', message: error.message });
+            return res.status(error.statusCode).json({
+                status: 'fail',
+                message: error.message,
+                ...(error.code ? { code: error.code } : {}),
+            });
         }
         if (error instanceof PaystackConfigurationError) {
             // The message names the missing or invalid setting (never its value).

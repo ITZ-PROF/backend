@@ -31,10 +31,15 @@ function validateGalleryImagePaths(value) {
     return null;
 }
 
+// Must match DLE/src/occasions/occasionConfig.ts (and birthdayTemplateKeys.ts).
+const TEMPLATE_KEYS_BY_OCCASION = {
+    birthday: ['birthday-template-1', 'birthday-elegant', 'birthday-romantic', 'birthday-memory-book'],
+    christmas: ['christmas-letter', 'christmas-elegant', 'christmas-romantic', 'christmas-memory-book'],
+};
+
 const ALLOWED_VALUES = {
-    occasion: new Set(['birthday']),
-    // Must match DLE/src/components/templates/birthdayTemplateKeys.ts.
-    templateKey: new Set(['birthday-template-1', 'birthday-elegant', 'birthday-romantic', 'birthday-memory-book']),
+    occasion: new Set(Object.keys(TEMPLATE_KEYS_BY_OCCASION)),
+    templateKey: new Set(Object.values(TEMPLATE_KEYS_BY_OCCASION).flat()),
     selectedColor: new Set(['purple', 'green', 'olive']),
     themeMode: new Set(['dark', 'light']),
     // The frontend picks the track from the occasion; this only records music on (the occasion) or off ('').
@@ -95,6 +100,14 @@ export function validateExperienceDraft(input, { partial = false } = {}) {
         }
         if (ALLOWED_VALUES[field] && !ALLOWED_VALUES[field].has(value.trim().toLowerCase())) {
             return `Please select a supported ${field}.`;
+        }
+    }
+
+    // Each template belongs to one occasion, so a pair sent together must match.
+    if (typeof input.occasion === 'string' && typeof input.templateKey === 'string') {
+        const keys = TEMPLATE_KEYS_BY_OCCASION[input.occasion.trim().toLowerCase()] ?? [];
+        if (!keys.includes(input.templateKey.trim().toLowerCase())) {
+            return 'Please select a template for this occasion.';
         }
     }
 

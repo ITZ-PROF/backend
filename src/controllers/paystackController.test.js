@@ -352,3 +352,39 @@ test('processes signed success webhooks idempotently', async () => {
         assert.equal(paymentStatus, 'SUCCESS');
     });
 });
+
+test('refuses to charge twice for a paid experience, with a code the app can act on', async () => {
+    await withEnvironment({
+        PAYSTACK_MODE: 'test',
+        PAYSTACK_SECRET_KEY: 'sk_test_not-a-real-key',
+        PAYSTACK_AMOUNT_GHS: '20',
+        PAYSTACK_CURRENCY: 'GHS',
+        PAYSTACK_CALLBACK_URL: 'http://localhost:3000/payment/callback',
+    }, async () => {
+        const tx = {
+            experience: {
+                findFirst: async () => ({
+                    id: 'experience-id',
+                    creatorId: 'creator-id',
+                    status: 'ACTIVE',
+                    isPaymentSimulated: false,
+                    expiresAt: new Date(Date.now() + 86_400_000),
+                    paymentProvider: 'card',
+                }),
+            },
+        };
+
+        await withMockedMethod(prisma, '$transaction', (callback) => callback(tx), async () => {
+            const res = createResponse();
+            await initializeExperiencePayment({
+                params: { id: 'experience-id' },
+                auth: { user: { id: 'creator-id', email: 'creator@example.com' } },
+                body: {},
+            }, res);
+
+            assert.equal(res.statusCode, 409);
+            assert.equal(res.body.code, 'EXPERIENCE_ALREADY_PAID');
+            assert.match(res.body.message, /already been paid/);
+        });
+    });
+});
