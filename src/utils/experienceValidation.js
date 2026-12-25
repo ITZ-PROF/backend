@@ -34,7 +34,7 @@ function validateGalleryImagePaths(value) {
 // Must match DLE/src/occasions/occasionConfig.ts (and birthdayTemplateKeys.ts).
 const TEMPLATE_KEYS_BY_OCCASION = {
     birthday: ['birthday-template-1', 'birthday-elegant', 'birthday-romantic', 'birthday-memory-book'],
-    christmas: ['christmas-letter', 'christmas-elegant', 'christmas-romantic', 'christmas-memory-book'],
+    christmas: ['christmas-eve', 'christmas-paper-winter'],
 };
 
 const ALLOWED_VALUES = {

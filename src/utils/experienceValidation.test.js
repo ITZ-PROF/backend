@@ -111,20 +111,18 @@ test('accepts Christmas with its own templates and rejects mismatched pairs', ()
         creatorName: 'Kojo',
         recipientName: 'Ama',
         occasion: 'Christmas',
-        templateKey: 'christmas-letter',
+        templateKey: 'christmas-eve',
         heartfeltMessage: 'Merry Christmas!',
         paymentProvider: 'card',
     };
     assert.equal(validateExperienceDraft(christmas), null);
-    for (const templateKey of ['christmas-letter', 'christmas-elegant', 'christmas-romantic', 'christmas-memory-book']) {
-        assert.equal(validateExperienceDraft({ ...christmas, templateKey }), null, templateKey);
-    }
-    assert.match(
+    assert.equal(validateExperienceDraft({ ...christmas, templateKey: 'christmas-paper-winter' }), null);
+        assert.match(
         validateExperienceDraft({ ...christmas, templateKey: 'birthday-elegant' }),
         /template for this occasion/i
     );
     assert.match(
-        validateExperienceDraft({ ...christmas, occasion: 'birthday', templateKey: 'christmas-letter' }),
+        validateExperienceDraft({ ...christmas, occasion: 'birthday', templateKey: 'christmas-eve' }),
         /template for this occasion/i
     );
     // Christmas has no music track yet, so music can only be off.
