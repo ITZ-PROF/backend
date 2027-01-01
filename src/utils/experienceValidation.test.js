@@ -161,8 +161,9 @@ test('togetherSince must be a real, past date; empty clears it', () => {
     assert.match(check('14/02/2021'), /YYYY-MM-DD/);
     assert.match(check('2021-02-30'), /real date/);
     assert.match(check('1899-12-31'), /1900/);
-    const nextYear = `${new Date().getUTCFullYear() + 1}-01-01`;
-    assert.match(check(nextYear), /future/);
+    // Two years out: next 1 January is already "today" in UTC+14 from 10:00 UTC on 31 December.
+    const future = `${new Date().getUTCFullYear() + 2}-01-01`;
+    assert.match(check(future), /future/);
     assert.match(check(20210214), /must be a string/);
     assert.equal(toExperienceDraftData({ togetherSince: '' }, { partial: true }).togetherSince, null);
 });
