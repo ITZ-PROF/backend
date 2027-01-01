@@ -387,6 +387,7 @@ export async function getSharedExperience(req, res) {
             recipientName: experience.recipientName,
             occasion: experience.occasion,
             milestone: experience.milestone,
+            togetherSince: experience.togetherSince,
             templateKey: experience.templateKey,
             ...(heroImageUrl ? { heroImageUrl } : {}),
             galleryImageUrls,

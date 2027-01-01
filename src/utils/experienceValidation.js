@@ -4,6 +4,8 @@ const FIELD_LIMITS = {
     recipientRelationship: 120,
     occasion: 32,
     milestone: 60,
+    // A calendar date, YYYY-MM-DD; '' clears it.
+    togetherSince: 10,
     templateKey: 40,
     heroImagePath: 255,
     heartfeltMessage: 10000,
@@ -35,6 +37,7 @@ function validateGalleryImagePaths(value) {
 const TEMPLATE_KEYS_BY_OCCASION = {
     birthday: ['birthday-template-1', 'birthday-elegant', 'birthday-romantic', 'birthday-memory-book'],
     christmas: ['christmas-eve', 'christmas-paper-winter'],
+    anniversary: ['anniversary-rewind', 'anniversary-stars', 'anniversary-two-lines'],
 };
 
 const ALLOWED_VALUES = {
@@ -46,6 +49,23 @@ const ALLOWED_VALUES = {
     musicKey: new Set(['', 'birthday']),
     paymentProvider: new Set(['', 'momo', 'telecel', 'card']),
 };
+
+const EARLIEST_TOGETHER_SINCE = '1900-01-01';
+
+/** A real calendar date, YYYY-MM-DD, no earlier than 1900 and not in the future anywhere on Earth. */
+function validateTogetherSince(value) {
+    if (!value) return null;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return 'togetherSince must be a date (YYYY-MM-DD).';
+    const date = new Date(`${value}T00:00:00.000Z`);
+    if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value) {
+        return 'togetherSince must be a real date.';
+    }
+    if (value < EARLIEST_TOGETHER_SINCE) return 'togetherSince must be no earlier than 1900.';
+    // The latest time zone is UTC+14, so "today" there is the latest date anyone can pick.
+    const latestToday = new Date(Date.now() + 14 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    if (value > latestToday) return 'togetherSince cannot be in the future.';
+    return null;
+}
 
 function normalizeGhanaMobileNumber(value) {
     const compact = value.trim().replace(/[\s()-]/g, '');
@@ -101,6 +121,10 @@ export function validateExperienceDraft(input, { partial = false } = {}) {
         if (ALLOWED_VALUES[field] && !ALLOWED_VALUES[field].has(value.trim().toLowerCase())) {
             return `Please select a supported ${field}.`;
         }
+        if (field === 'togetherSince') {
+            const dateError = validateTogetherSince(value.trim());
+            if (dateError) return dateError;
+        }
     }
 
     // Each template belongs to one occasion, so a pair sent together must match.
@@ -134,6 +158,11 @@ export function toExperienceDraftData(input, { partial = false } = {}) {
                 : value;
     }
 
+    // Stored as a DATE column; '' clears it.
+    if (Object.hasOwn(values, 'togetherSince')) {
+        values.togetherSince = values.togetherSince ? new Date(`${values.togetherSince}T00:00:00.000Z`) : null;
+    }
+
     if (Object.hasOwn(input, 'galleryImagePaths')) {
         values.galleryImagePaths = input.galleryImagePaths.map((path) => path.trim());
     }
@@ -146,6 +175,7 @@ export function toExperienceDraftData(input, { partial = false } = {}) {
         recipientRelationship: null,
         occasion: '',
         milestone: null,
+        togetherSince: null,
         templateKey: 'birthday-template-1',
         heroImagePath: null,
         galleryImagePaths: [],
@@ -161,6 +191,7 @@ export function toExperienceDraftData(input, { partial = false } = {}) {
         ...values,
         heroImagePath: values.heroImagePath || null,
         milestone: values.milestone || null,
+        togetherSince: values.togetherSince || null,
         letterGreeting: values.letterGreeting || null,
         letterSignoff: values.letterSignoff || null,
         recipientRelationship: values.recipientRelationship || null,
