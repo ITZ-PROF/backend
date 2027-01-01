@@ -23,6 +23,7 @@ test('accepts and normalizes a valid experience draft', () => {
         recipientRelationship: null,
         occasion: 'birthday',
         milestone: null,
+        togetherSince: null,
         templateKey: 'birthday-template-1',
         heroImagePath: 'creator-id/550e8400-e29b-41d4-a716-446655440000.jpg',
         galleryImagePaths: [],
@@ -128,4 +129,40 @@ test('accepts Christmas with its own templates and rejects mismatched pairs', ()
     // Christmas has no music track yet, so music can only be off.
     assert.match(validateExperienceDraft({ musicKey: 'christmas' }, { partial: true }), /supported musicKey/i);
     assert.equal(toExperienceDraftData(christmas).occasion, 'christmas');
+});
+
+test('accepts an anniversary with its own templates and a together-since date', () => {
+    const anniversary = {
+        creatorName: 'Kojo',
+        recipientName: 'Ama',
+        occasion: 'Anniversary',
+        templateKey: 'anniversary-rewind',
+        togetherSince: '2021-02-14',
+        heartfeltMessage: 'Five years, and counting.',
+        paymentProvider: 'card',
+    };
+    assert.equal(validateExperienceDraft(anniversary), null);
+    for (const templateKey of ['anniversary-stars', 'anniversary-two-lines']) {
+        assert.equal(validateExperienceDraft({ ...anniversary, templateKey }), null, templateKey);
+    }
+    assert.match(
+        validateExperienceDraft({ ...anniversary, templateKey: 'christmas-eve' }),
+        /template for this occasion/i
+    );
+    const data = toExperienceDraftData(anniversary);
+    assert.equal(data.occasion, 'anniversary');
+    assert.equal(data.togetherSince.toISOString(), '2021-02-14T00:00:00.000Z');
+});
+
+test('togetherSince must be a real, past date; empty clears it', () => {
+    const check = (togetherSince) => validateExperienceDraft({ togetherSince }, { partial: true });
+    assert.equal(check(''), null);
+    assert.equal(check('2020-02-29'), null);
+    assert.match(check('14/02/2021'), /YYYY-MM-DD/);
+    assert.match(check('2021-02-30'), /real date/);
+    assert.match(check('1899-12-31'), /1900/);
+    const nextYear = `${new Date().getUTCFullYear() + 1}-01-01`;
+    assert.match(check(nextYear), /future/);
+    assert.match(check(20210214), /must be a string/);
+    assert.equal(toExperienceDraftData({ togetherSince: '' }, { partial: true }).togetherSince, null);
 });
