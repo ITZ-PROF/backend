@@ -323,7 +323,10 @@ const openApiSpec = {
             },
             patch: {
                 tags: ['Experiences'],
-                summary: 'Update a saved draft',
+                summary: 'Update a draft, an experience awaiting payment, or a live experience',
+                description: 'Expired experiences cannot be edited. Once live, the recipientName and occasion '
+                    + 'cannot change, and a templateKey must belong to the saved occasion. An empty heroImagePath '
+                    + 'removes the photo; photos the update no longer uses are deleted from storage.',
                 security: [{ cookieAuth: [] }],
                 requestBody: {
                     required: true,
@@ -334,7 +337,7 @@ const openApiSpec = {
                     },
                 },
                 responses: {
-                    200: { description: 'Draft updated.', content: jsonResponse('ExperienceResponse') },
+                    200: { description: 'Experience updated.', content: jsonResponse('ExperienceResponse') },
                     ...errorResponses,
                 },
             },
