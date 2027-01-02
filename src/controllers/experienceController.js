@@ -1,6 +1,6 @@
 import { prisma } from '../config/db.js';
 import { verifyAuthToken } from '../config/auth.js';
-import { toExperienceDraftData, validateExperienceDraft } from '../utils/experienceValidation.js';
+import { isTemplateForOccasion, toExperienceDraftData, validateExperienceDraft } from '../utils/experienceValidation.js';
 import {
     createExperienceImageSignedUrl,
     deleteExperienceImageObject,
@@ -158,6 +158,11 @@ export async function getExperienceDraft(req, res) {
     }
 }
 
+/** Drafts, experiences awaiting payment and live ones can be edited; expired ones cannot. */
+const EDITABLE_STATUSES = ['DRAFT', 'PENDING_PAYMENT', 'ACTIVE'];
+/** Once paid for, an experience stays for the same person and occasion. */
+const LOCKED_AFTER_PUBLISHING = ['recipientName', 'occasion'];
+
 export async function updateExperienceDraft(req, res) {
     const validationError = validateExperienceDraft(req.body, { partial: true });
     if (validationError) {
@@ -167,29 +172,59 @@ export async function updateExperienceDraft(req, res) {
         return res.status(400).json({ status: 'fail', message: 'The selected image is not available.' });
     }
 
+    const id = req.params.id;
+    const creatorId = req.auth.user.id;
     try {
-        const updated = await prisma.experience.updateMany({
-            where: {
-                id: req.params.id,
-                creatorId: req.auth.user.id,
-                status: 'DRAFT',
-            },
-            data: toExperienceDraftData(req.body, { partial: true }),
+        // A live experience past its end date is expired, and no longer editable.
+        await expireElapsedExperiences({ id, creatorId });
+        const existing = await prisma.experience.findFirst({
+            where: { id, creatorId, status: { in: EDITABLE_STATUSES } },
         });
-
-        if (updated.count !== 1) {
-            return res.status(404).json({ status: 'fail', message: 'This editable draft could not be found.' });
+        if (!existing) {
+            return res.status(404).json({ status: 'fail', message: 'This editable experience could not be found.' });
         }
 
-        const experience = await prisma.experience.findFirst({
-            where: {
-                id: req.params.id,
-                creatorId: req.auth.user.id,
-            },
+        const data = toExperienceDraftData(req.body, { partial: true });
+        if (existing.status === 'ACTIVE') {
+            const locked = LOCKED_AFTER_PUBLISHING.some((field) => (
+                Object.hasOwn(data, field) && data[field] !== existing[field]
+            ));
+            if (locked) {
+                return res.status(400).json({
+                    status: 'fail',
+                    message: 'The recipient\'s name and occasion can\'t be changed after the experience is published.',
+                });
+            }
+        }
+        // A template sent on its own must still belong to the experience's occasion.
+        if (
+            (Object.hasOwn(data, 'templateKey') || Object.hasOwn(data, 'occasion'))
+            && !isTemplateForOccasion(data.occasion ?? existing.occasion, data.templateKey ?? existing.templateKey)
+        ) {
+            return res.status(400).json({ status: 'fail', message: 'Please select a template for this occasion.' });
+        }
+        // '' removes the photo.
+        if (Object.hasOwn(data, 'heroImagePath')) data.heroImagePath = data.heroImagePath || null;
+
+        const updated = await prisma.experience.updateMany({
+            where: { id, creatorId, status: existing.status },
+            data,
         });
+        if (updated.count !== 1) {
+            return res.status(404).json({ status: 'fail', message: 'This editable experience could not be found.' });
+        }
+
+        const experience = await prisma.experience.findFirst({ where: { id, creatorId } });
+
+        // Photos this edit took off the page are no longer used anywhere.
+        const kept = new Set([experience.heroImagePath, ...(experience.galleryImagePaths ?? [])]);
+        const removed = [existing.heroImagePath, ...(existing.galleryImagePaths ?? [])]
+            .filter((path) => path && !kept.has(path));
+        await deleteStoredImages(removed, creatorId, 'removed experience');
+
         return res.status(200).json({ status: 'success', data: { experience } });
     } catch (error) {
-        console.error('Unable to update experience draft:', error);
+        console.error('Unable to update experience:', error);
         return res.status(500).json({
             status: 'error',
             message: 'We could not update your experience right now. Please try again.',
