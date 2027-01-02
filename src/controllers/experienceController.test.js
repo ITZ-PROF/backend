@@ -202,26 +202,109 @@ test('does not expose another creator’s draft by id', async () => {
     });
 });
 
-test('allows updates only while the creator’s experience is a draft', async () => {
-    let updateArgs;
-    await withMockedPrismaMethod('updateMany', async (args) => {
-        updateArgs = args;
-        return { count: 0 };
-    }, async () => {
-        const res = createResponse();
-        await updateExperienceDraft({
-            params: { id: 'draft-id' },
-            body: { heartfeltMessage: 'A new message' },
-            auth: { user: { id: 'creator-id' } },
-        }, res);
-
-        assert.equal(res.statusCode, 404);
-        assert.deepEqual(updateArgs.where, {
-            id: 'draft-id',
-            creatorId: 'creator-id',
-            status: 'DRAFT',
+/** Runs an update against a saved experience; returns the response and the update's arguments. */
+/** Runs the update against one saved experience; `changedMeanwhile` makes the guarded write miss. */
+async function runUpdate(saved, body, { changedMeanwhile = false } = {}) {
+    const updateCalls = [];
+    let current = saved && { ...saved };
+    let result;
+    await withMockedPrismaMethod('findFirst', async (args) => (
+        args.where.status && current && !args.where.status.in.includes(current.status) ? null : current
+    ), () => withMockedPrismaMethod('findMany', async () => (current ? [current] : []), async () => {
+        await withMockedPrismaMethod('updateMany', async (args) => {
+            // The expiry sweep filters on expiresAt; the edit itself does not.
+            if (args.where.expiresAt) return { count: 0 };
+            updateCalls.push(args);
+            if (changedMeanwhile) return { count: 0 };
+            current = { ...current, ...args.data };
+            return { count: 1 };
+        }, async () => {
+            const res = createResponse();
+            await updateExperienceDraft({
+                params: { id: 'experience-id' },
+                body,
+                auth: { user: { id: 'creator-id' } },
+            }, res);
+            result = { res, update: updateCalls[0], current };
         });
-    });
+    }));
+    return result;
+}
+
+const savedExperience = (overrides = {}) => ({
+    id: 'experience-id',
+    creatorId: 'creator-id',
+    recipientName: 'Sam',
+    occasion: 'birthday',
+    templateKey: 'birthday-template-1',
+    heroImagePath: null,
+    galleryImagePaths: [],
+    status: 'DRAFT',
+    ...overrides,
+});
+
+test('updates drafts, experiences awaiting payment and live ones, but not expired ones', async () => {
+    for (const status of ['DRAFT', 'PENDING_PAYMENT', 'ACTIVE']) {
+        const { res, update } = await runUpdate(savedExperience({ status }), { heartfeltMessage: 'A new message' });
+        assert.equal(res.statusCode, 200, status);
+        assert.equal(update.where.id, 'experience-id');
+        assert.equal(update.where.creatorId, 'creator-id');
+        assert.equal(update.where.status, status);
+        // A live one only while it hasn't reached its end date.
+        assert.equal(Boolean(update.where.OR), status === 'ACTIVE');
+        assert.deepEqual(update.data, { heartfeltMessage: 'A new message' });
+    }
+
+    const expired = await runUpdate(savedExperience({ status: 'EXPIRED' }), { heartfeltMessage: 'Too late' });
+    assert.equal(expired.res.statusCode, 404);
+    assert.equal(expired.update, undefined);
+
+    const missing = await runUpdate(null, { heartfeltMessage: 'Nobody' });
+    assert.equal(missing.res.statusCode, 404);
+});
+
+test('a published experience keeps its recipient and occasion', async () => {
+    const live = savedExperience({ status: 'ACTIVE' });
+    for (const body of [{ recipientName: 'Someone else' }, { occasion: 'christmas', templateKey: 'christmas-eve' }]) {
+        const { res, update } = await runUpdate(live, body);
+        assert.equal(res.statusCode, 400);
+        assert.match(res.body.message, /can't be changed after the experience is published/);
+        assert.equal(update, undefined);
+    }
+    // Sending the same values is fine: the builder sends every field.
+    const same = await runUpdate(live, { recipientName: ' Sam ', occasion: 'birthday', heartfeltMessage: 'Still you' });
+    assert.equal(same.res.statusCode, 200);
+
+    // Paid once, expired and being paid for again: still locked.
+    const repaying = await runUpdate(
+        savedExperience({ status: 'PENDING_PAYMENT', activatedAt: new Date('2026-11-01T00:00:00.000Z') }),
+        { recipientName: 'Someone else' },
+    );
+    assert.equal(repaying.res.statusCode, 400);
+    assert.equal(repaying.update, undefined);
+
+    // Drafts can still change both.
+    const draft = await runUpdate(savedExperience(), { recipientName: 'Kim', occasion: 'christmas', templateKey: 'christmas-eve' });
+    assert.equal(draft.res.statusCode, 200);
+});
+
+test('a template sent on its own must belong to the saved occasion', async () => {
+    const { res, update } = await runUpdate(savedExperience({ status: 'ACTIVE' }), { templateKey: 'christmas-eve' });
+    assert.equal(res.statusCode, 400);
+    assert.match(res.body.message, /template for this occasion/);
+    assert.equal(update, undefined);
+
+    const ok = await runUpdate(savedExperience({ status: 'ACTIVE' }), { templateKey: 'birthday-elegant' });
+    assert.equal(ok.res.statusCode, 200);
+});
+
+test('an empty hero photo path removes the photo', async () => {
+    const { res, update } = await runUpdate(
+        savedExperience({ heroImagePath: 'creator-id/550e8400-e29b-41d4-a716-446655440000.jpg' }),
+        { heroImagePath: '' },
+    );
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(update.data, { heroImagePath: null });
 });
 
 test('public sharing returns active content without internal or payment data', async () => {
@@ -494,4 +577,21 @@ test('does not accept replies to drafts or expired gifts', async () => {
             assert.equal(res.statusCode, 404);
         });
     }
+});
+
+test('a paid experience cannot be saved with its required details blanked out', async () => {
+    for (const status of ['PENDING_PAYMENT', 'ACTIVE']) {
+        const { res, update } = await runUpdate(savedExperience({ status }), { heartfeltMessage: '' });
+        assert.equal(res.statusCode, 400, status);
+        assert.match(res.body.message, /required detail/);
+        assert.equal(update, undefined);
+    }
+    const draft = await runUpdate(savedExperience(), { heartfeltMessage: '' });
+    assert.equal(draft.res.statusCode, 200);
+});
+
+test('a save that loses a race with a payment or the end date asks to try again', async () => {
+    const { res } = await runUpdate(savedExperience({ status: 'PENDING_PAYMENT' }), { heartfeltMessage: 'Hi' }, { changedMeanwhile: true });
+    assert.equal(res.statusCode, 409);
+    assert.match(res.body.message, /changed while you were saving/);
 });

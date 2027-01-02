@@ -1,6 +1,6 @@
 import { prisma } from '../config/db.js';
 import { verifyAuthToken } from '../config/auth.js';
-import { toExperienceDraftData, validateExperienceDraft } from '../utils/experienceValidation.js';
+import { isTemplateForOccasion, toExperienceDraftData, validateExperienceDraft } from '../utils/experienceValidation.js';
 import {
     createExperienceImageSignedUrl,
     deleteExperienceImageObject,
@@ -158,6 +158,13 @@ export async function getExperienceDraft(req, res) {
     }
 }
 
+/** Drafts, experiences awaiting payment and live ones can be edited; expired ones cannot. */
+const EDITABLE_STATUSES = ['DRAFT', 'PENDING_PAYMENT', 'ACTIVE'];
+/** Once paid for, an experience stays for the same person and occasion. */
+const LOCKED_AFTER_PUBLISHING = ['recipientName', 'occasion'];
+// What the recipient's page can't do without, once it is live or about to be.
+const REQUIRED_ONCE_PAID = ['creatorName', 'recipientName', 'heartfeltMessage', 'templateKey'];
+
 export async function updateExperienceDraft(req, res) {
     const validationError = validateExperienceDraft(req.body, { partial: true });
     if (validationError) {
@@ -167,29 +174,83 @@ export async function updateExperienceDraft(req, res) {
         return res.status(400).json({ status: 'fail', message: 'The selected image is not available.' });
     }
 
+    const id = req.params.id;
+    const creatorId = req.auth.user.id;
     try {
-        const updated = await prisma.experience.updateMany({
-            where: {
-                id: req.params.id,
-                creatorId: req.auth.user.id,
-                status: 'DRAFT',
-            },
-            data: toExperienceDraftData(req.body, { partial: true }),
+        // A live experience past its end date is expired, and no longer editable.
+        await expireElapsedExperiences({ id, creatorId });
+        const existing = await prisma.experience.findFirst({
+            where: { id, creatorId, status: { in: EDITABLE_STATUSES } },
         });
-
-        if (updated.count !== 1) {
-            return res.status(404).json({ status: 'fail', message: 'This editable draft could not be found.' });
+        if (!existing) {
+            return res.status(404).json({ status: 'fail', message: 'This editable experience could not be found.' });
         }
 
-        const experience = await prisma.experience.findFirst({
+        const data = toExperienceDraftData(req.body, { partial: true });
+        // Paid for at least once: a later checkout doesn't reopen the recipient or the occasion.
+        if (existing.status === 'ACTIVE' || existing.activatedAt) {
+            const locked = LOCKED_AFTER_PUBLISHING.some((field) => (
+                Object.hasOwn(data, field) && data[field] !== existing[field]
+            ));
+            if (locked) {
+                return res.status(400).json({
+                    status: 'fail',
+                    message: 'The recipient\'s name and occasion can\'t be changed after the experience is published.',
+                });
+            }
+        }
+        if (existing.status !== 'DRAFT' && REQUIRED_ONCE_PAID.some((field) => data[field] === '')) {
+            return res.status(400).json({ status: 'fail', message: 'Please fill in every required detail before saving.' });
+        }
+        // A template sent on its own must still belong to the experience's occasion.
+        if (
+            (Object.hasOwn(data, 'templateKey') || Object.hasOwn(data, 'occasion'))
+            && !isTemplateForOccasion(data.occasion ?? existing.occasion, data.templateKey ?? existing.templateKey)
+        ) {
+            return res.status(400).json({ status: 'fail', message: 'Please select a template for this occasion.' });
+        }
+        // '' removes the photo.
+        if (Object.hasOwn(data, 'heroImagePath')) data.heroImagePath = data.heroImagePath || null;
+
+        // Only if nothing changed it since it was read: a payment confirmed, or its end date passed.
+        const updated = await prisma.experience.updateMany({
             where: {
-                id: req.params.id,
-                creatorId: req.auth.user.id,
+                id,
+                creatorId,
+                status: existing.status,
+                ...(existing.status === 'ACTIVE' ? { OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] } : {}),
             },
+            data,
         });
+        if (updated.count !== 1) {
+            return res.status(409).json({
+                status: 'fail',
+                message: 'This experience changed while you were saving. Please reload it and try again.',
+            });
+        }
+
+        const experience = await prisma.experience.findFirst({ where: { id, creatorId } });
+        if (!experience) {
+            return res.status(404).json({ status: 'fail', message: 'This editable experience could not be found.' });
+        }
+
+        // Photos this edit took off the page, unless an experience of this creator still uses them.
+        const candidates = [existing.heroImagePath, ...(existing.galleryImagePaths ?? [])].filter(Boolean);
+        if (candidates.length) {
+            const stillUsed = await prisma.experience.findMany({
+                where: {
+                    creatorId,
+                    OR: [{ heroImagePath: { in: candidates } }, { galleryImagePaths: { hasSome: candidates } }],
+                },
+                select: { heroImagePath: true, galleryImagePaths: true },
+            });
+            const kept = new Set(stillUsed.flatMap((other) => [other.heroImagePath, ...(other.galleryImagePaths ?? [])]));
+            await deleteStoredImages(candidates.filter((path) => !kept.has(path)), creatorId, 'removed experience');
+        }
+
         return res.status(200).json({ status: 'success', data: { experience } });
     } catch (error) {
-        console.error('Unable to update experience draft:', error);
+        console.error('Unable to update experience:', error);
         return res.status(500).json({
             status: 'error',
             message: 'We could not update your experience right now. Please try again.',

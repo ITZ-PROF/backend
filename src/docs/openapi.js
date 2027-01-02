@@ -323,7 +323,11 @@ const openApiSpec = {
             },
             patch: {
                 tags: ['Experiences'],
-                summary: 'Update a saved draft',
+                summary: 'Update a draft, an experience awaiting payment, or a live experience',
+                description: 'Expired experiences cannot be edited. Once an experience has been paid for, the '
+                    + 'recipientName and occasion cannot change and the required details cannot be emptied. A '
+                    + 'templateKey must belong to the saved occasion. An empty heroImagePath removes the photo; '
+                    + 'photos no experience of the creator uses any more are deleted from storage.',
                 security: [{ cookieAuth: [] }],
                 requestBody: {
                     required: true,
@@ -334,8 +338,12 @@ const openApiSpec = {
                     },
                 },
                 responses: {
-                    200: { description: 'Draft updated.', content: jsonResponse('ExperienceResponse') },
+                    200: { description: 'Experience updated.', content: jsonResponse('ExperienceResponse') },
                     ...errorResponses,
+                    409: {
+                        description: 'The experience changed while saving (a payment was confirmed or it expired). Reload it and try again.',
+                        content: jsonResponse('MessageResponse'),
+                    },
                 },
             },
             delete: {

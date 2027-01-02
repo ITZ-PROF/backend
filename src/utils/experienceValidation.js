@@ -40,6 +40,12 @@ const TEMPLATE_KEYS_BY_OCCASION = {
     anniversary: ['anniversary-rewind', 'anniversary-stars', 'anniversary-two-lines'],
 };
 
+/** Whether a template belongs to an occasion (each template belongs to exactly one). */
+export function isTemplateForOccasion(occasion, templateKey) {
+    const keys = TEMPLATE_KEYS_BY_OCCASION[String(occasion ?? '').trim().toLowerCase()] ?? [];
+    return keys.includes(String(templateKey ?? '').trim().toLowerCase());
+}
+
 const ALLOWED_VALUES = {
     occasion: new Set(Object.keys(TEMPLATE_KEYS_BY_OCCASION)),
     templateKey: new Set(Object.values(TEMPLATE_KEYS_BY_OCCASION).flat()),
@@ -129,8 +135,7 @@ export function validateExperienceDraft(input, { partial = false } = {}) {
 
     // Each template belongs to one occasion, so a pair sent together must match.
     if (typeof input.occasion === 'string' && typeof input.templateKey === 'string') {
-        const keys = TEMPLATE_KEYS_BY_OCCASION[input.occasion.trim().toLowerCase()] ?? [];
-        if (!keys.includes(input.templateKey.trim().toLowerCase())) {
+        if (!isTemplateForOccasion(input.occasion, input.templateKey)) {
             return 'Please select a template for this occasion.';
         }
     }
