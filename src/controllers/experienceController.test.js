@@ -202,26 +202,91 @@ test('does not expose another creator’s draft by id', async () => {
     });
 });
 
-test('allows updates only while the creator’s experience is a draft', async () => {
-    let updateArgs;
-    await withMockedPrismaMethod('updateMany', async (args) => {
-        updateArgs = args;
-        return { count: 0 };
-    }, async () => {
-        const res = createResponse();
-        await updateExperienceDraft({
-            params: { id: 'draft-id' },
-            body: { heartfeltMessage: 'A new message' },
-            auth: { user: { id: 'creator-id' } },
-        }, res);
-
-        assert.equal(res.statusCode, 404);
-        assert.deepEqual(updateArgs.where, {
-            id: 'draft-id',
-            creatorId: 'creator-id',
-            status: 'DRAFT',
+/** Runs an update against a saved experience; returns the response and the update's arguments. */
+async function runUpdate(saved, body) {
+    const updateCalls = [];
+    let result;
+    await withMockedPrismaMethod('findFirst', async (args) => (
+        args.where.status && saved && !args.where.status.in.includes(saved.status) ? null : saved
+    ), async () => {
+        await withMockedPrismaMethod('updateMany', async (args) => {
+            updateCalls.push(args);
+            return { count: args.where.expiresAt ? 0 : 1 };
+        }, async () => {
+            const res = createResponse();
+            await updateExperienceDraft({
+                params: { id: 'experience-id' },
+                body,
+                auth: { user: { id: 'creator-id' } },
+            }, res);
+            result = { res, update: updateCalls.find((args) => !args.where.expiresAt) };
         });
     });
+    return result;
+}
+
+const savedExperience = (overrides = {}) => ({
+    id: 'experience-id',
+    creatorId: 'creator-id',
+    recipientName: 'Sam',
+    occasion: 'birthday',
+    templateKey: 'birthday-template-1',
+    heroImagePath: null,
+    galleryImagePaths: [],
+    status: 'DRAFT',
+    ...overrides,
+});
+
+test('updates drafts, experiences awaiting payment and live ones, but not expired ones', async () => {
+    for (const status of ['DRAFT', 'PENDING_PAYMENT', 'ACTIVE']) {
+        const { res, update } = await runUpdate(savedExperience({ status }), { heartfeltMessage: 'A new message' });
+        assert.equal(res.statusCode, 200, status);
+        assert.deepEqual(update.where, { id: 'experience-id', creatorId: 'creator-id', status });
+        assert.deepEqual(update.data, { heartfeltMessage: 'A new message' });
+    }
+
+    const expired = await runUpdate(savedExperience({ status: 'EXPIRED' }), { heartfeltMessage: 'Too late' });
+    assert.equal(expired.res.statusCode, 404);
+    assert.equal(expired.update, undefined);
+
+    const missing = await runUpdate(null, { heartfeltMessage: 'Nobody' });
+    assert.equal(missing.res.statusCode, 404);
+});
+
+test('a published experience keeps its recipient and occasion', async () => {
+    const live = savedExperience({ status: 'ACTIVE' });
+    for (const body of [{ recipientName: 'Someone else' }, { occasion: 'christmas', templateKey: 'christmas-eve' }]) {
+        const { res, update } = await runUpdate(live, body);
+        assert.equal(res.statusCode, 400);
+        assert.match(res.body.message, /can't be changed after the experience is published/);
+        assert.equal(update, undefined);
+    }
+    // Sending the same values is fine: the builder sends every field.
+    const same = await runUpdate(live, { recipientName: ' Sam ', occasion: 'birthday', heartfeltMessage: 'Still you' });
+    assert.equal(same.res.statusCode, 200);
+
+    // Drafts can still change both.
+    const draft = await runUpdate(savedExperience(), { recipientName: 'Kim', occasion: 'christmas', templateKey: 'christmas-eve' });
+    assert.equal(draft.res.statusCode, 200);
+});
+
+test('a template sent on its own must belong to the saved occasion', async () => {
+    const { res, update } = await runUpdate(savedExperience({ status: 'ACTIVE' }), { templateKey: 'christmas-eve' });
+    assert.equal(res.statusCode, 400);
+    assert.match(res.body.message, /template for this occasion/);
+    assert.equal(update, undefined);
+
+    const ok = await runUpdate(savedExperience({ status: 'ACTIVE' }), { templateKey: 'birthday-elegant' });
+    assert.equal(ok.res.statusCode, 200);
+});
+
+test('an empty hero photo path removes the photo', async () => {
+    const { res, update } = await runUpdate(
+        savedExperience({ heroImagePath: 'creator-id/550e8400-e29b-41d4-a716-446655440000.jpg' }),
+        { heroImagePath: '' },
+    );
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(update.data, { heroImagePath: null });
 });
 
 test('public sharing returns active content without internal or payment data', async () => {
